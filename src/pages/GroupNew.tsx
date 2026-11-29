@@ -1,5 +1,5 @@
 import { motion } from 'framer-motion';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useChat } from '../store/chat';
 import { useUI, toast } from '../store/ui';
 import { Avatar, Tap } from '../components/ui';
@@ -7,7 +7,8 @@ import { ICheck } from '../components/Icons';
 import { SubPage, Card } from './Settings';
 
 export function GroupNew() {
-  const characters = useChat((s) => Object.values(s.characters));
+  const charMap = useChat((s) => s.characters);
+  const characters = useMemo(() => Object.values(charMap), [charMap]);
   const [sel, setSel] = useState<string[]>([]);
   const [title, setTitle] = useState('');
   return (

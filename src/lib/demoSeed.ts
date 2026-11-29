@@ -43,7 +43,30 @@ export async function seedDemo(theme?: string) {
   await db.reminders.put({ id: 'dr1', title: '钓鱼', at: new Date(new Date().setHours(23, 30, 0, 0)).getTime(), kind: 'reminder', characterId: 'muse', createdAt: now });
   await db.reminders.put({ id: 'dr2', title: '吃药', at: new Date(new Date().setHours(22, 0, 0, 0)).getTime(), kind: 'reminder', createdAt: now });
   const lrc = `[00:00.00]Give you a little honey\n[00:20.00]Make you spend a little money\n[00:40.00]You don't need it anyway\n[00:50.00]mind games until you lose control\n[00:55.00]I'm in the dark and you're my light\n[01:00.00]Glowing in the night\n[01:05.00]Don't stop the motion\n[01:10.00]We're infinity\n[01:15.00]Deep like oceans\n[01:20.00]Cause we're fireflies`;
-  await db.tracks.put({ id: 'demo-track', title: 'Mind Games', artist: 'Sickick', source: 'url', url: 'about:blank', lrc, addedAt: 1, liked: true });
+  await db.tracks.put({ id: 'demo-track', title: 'Mind Games', artist: 'Sickick', source: 'url', url: 'about:blank', lrc, addedAt: 3.5, liked: true, cover: demoCover(0) });
+  const more: [string, string][] = [['You And Me', 'Jamvana, ZEKEN'], ['Love Me', 'JMSN'], ['Lay Down', 'Caravan Palace'], ['Alive', '凌晨四点半']];
+  await db.tracks.bulkPut(more.map(([title, artist], i) => ({ id: 'demo-t' + i, title, artist, source: 'url' as const, url: 'about:blank', addedAt: 2 + i, liked: i % 2 === 0, cover: demoCover(i + 1) })));
   await usePlayer.getState().load();
   usePlayer.setState({ currentId: 'demo-track', lyrics: parseLrc(lrc), position: 52, duration: 258, playing: false });
+}
+
+/** 演示用封面：纯代码生成的 SVG（夜空 / 海 / 教堂拱窗 / 雪山 / 花），无版权素材 */
+function demoCover(i: number): string {
+  const pal = [
+    ['#2b2540', '#8f86b8', '#e9e4ff'],
+    ['#1d2733', '#5c7a94', '#dfe9f2'],
+    ['#3a3030', '#a88f86', '#f6e9e1'],
+    ['#17222b', '#3f6f7d', '#cfe7e6'],
+    ['#2a1f2b', '#b07a93', '#ffe1ec'],
+  ][i % 5];
+  const [a, b, c] = pal;
+  const motif = [
+    `<circle cx="140" cy="70" r="26" fill="${c}" opacity=".85"/><g fill="${c}">${Array.from({ length: 24 }, (_, k) => `<circle cx="${(k * 53) % 200}" cy="${(k * 37) % 120}" r="${k % 3 ? 0.8 : 1.4}" opacity=".7"/>`).join('')}</g><path d="M0 170 Q60 130 110 160 T200 150 V200 H0Z" fill="${a}" opacity=".9"/>`,
+    `<path d="M0 120 Q50 105 100 120 T200 118 V200 H0Z" fill="${c}" opacity=".25"/><path d="M0 140 Q50 128 100 142 T200 138 V200 H0Z" fill="${c}" opacity=".35"/><circle cx="60" cy="60" r="18" fill="${c}" opacity=".9"/>`,
+    `<g fill="none" stroke="${c}" stroke-width="2" opacity=".75"><path d="M40 200 V90 Q40 40 100 30 Q160 40 160 90 V200"/><path d="M70 200 V100 Q70 64 100 58 Q130 64 130 100 V200"/><path d="M100 58 V200"/></g><circle cx="100" cy="86" r="10" fill="${c}" opacity=".6"/>`,
+    `<path d="M0 150 L50 80 L80 120 L120 50 L200 150 V200 H0Z" fill="${c}" opacity=".55"/><path d="M110 64 L120 50 L132 66 Z" fill="#fff" opacity=".9"/>`,
+    `<g transform="translate(100 100)" fill="${c}" opacity=".85">${[0, 72, 144, 216, 288].map((r) => `<ellipse cy="-26" rx="16" ry="26" transform="rotate(${r})"/>`).join('')}<circle r="10" fill="${a}"/></g>`,
+  ][i % 5];
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs><rect width="200" height="200" fill="url(#g)"/>${motif}</svg>`;
+  return 'data:image/svg+xml;utf8,' + encodeURIComponent(svg);
 }

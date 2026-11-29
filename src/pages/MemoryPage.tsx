@@ -63,7 +63,7 @@ function Galaxy({ memories, selected, onSelect }: { memories: MemoryItem[]; sele
 
   const stars = useMemo<Star[]>(() => {
     const out: Star[] = [];
-    const N = 2600;
+    const N = 4200;
     for (let i = 0; i < N; i++) {
       const arm = i % 2;
       const r = Math.pow(Math.random(), 0.55) * 1.9 + 0.32;
@@ -84,10 +84,10 @@ function Galaxy({ memories, selected, onSelect }: { memories: MemoryItem[]; sele
   }, []);
 
   const memPos = (m: MemoryItem) => {
-    const h1 = hash(m.id);
-    const h2 = hash(m.id + 'b');
-    const r = 0.75 + h1 * 1.05;
-    const a = h2 * Math.PI * 2;
+    const list = memsRef.current;
+    const i = Math.max(0, list.findIndex((x) => x.id === m.id));
+    const r = 0.8 + ((i * 0.37 + hash(m.id) * 0.5) % 1) * 1.0;
+    const a = i * 2.39996 + hash(m.id + 'b') * 0.6; // 黄金角，均匀铺开
     return { x: Math.cos(a) * r, y: (hash(m.id + 'c') - 0.5) * 0.35, z: Math.sin(a) * r * 0.92 };
   };
 
@@ -130,14 +130,20 @@ function Galaxy({ memories, selected, onSelect }: { memories: MemoryItem[]; sele
       const cp = Math.cos(st.pitch), sp = Math.sin(st.pitch);
       const Y = y * cp - Z * sp;
       Z = y * sp + Z * cp;
-      const dist = 4.2 / st.zoom;
+      const dist = 3.1 / st.zoom;
       const zz = Z + dist;
       if (zz <= 0.1) return null;
-      const f = Math.min(W, H) * 0.95;
+      const f = Math.min(W, H) * 1.05;
       return { x: W / 2 + (X * f) / zz, y: H * 0.42 + (Y * f) / zz, k: f / zz, z: zz };
     };
 
     const draw = (now: number) => {
+      // 退场动画/隐藏时尺寸可能为 0：跳过本帧，避免 NaN 渐变崩溃
+      if (!c.clientWidth || !c.clientHeight) {
+        raf = requestAnimationFrame(draw);
+        return;
+      }
+      if (!c.width || Math.abs(c.width - c.clientWidth * Math.min(2, window.devicePixelRatio || 1)) > 2) resize();
       const W = c.width, H = c.height;
       const dpr = W / c.clientWidth;
       if (st.anim) {
@@ -162,8 +168,8 @@ function Galaxy({ memories, selected, onSelect }: { memories: MemoryItem[]; sele
         const p = project(s.x, s.y, s.z, W, H);
         if (!p) continue;
         const tw = 0.65 + 0.35 * Math.sin(now * 0.002 + s.tw);
-        const r = Math.max(0.35, s.s * p.k * 0.0016) * dpr;
-        const a = Math.min(1, (0.35 + s.s * 0.4) * tw * Math.min(1, 6 / p.z));
+        const r = Math.max(0.6, s.s * p.k * 0.0032) * (dpr / 2 + 0.5);
+        const a = Math.min(1, (0.45 + s.s * 0.45) * tw * Math.min(1, 6 / p.z));
         ctx.fillStyle = `rgba(${s.c},${a})`;
         ctx.fillRect(p.x - r / 2, p.y - r / 2, r, r);
       }
@@ -171,9 +177,9 @@ function Galaxy({ memories, selected, onSelect }: { memories: MemoryItem[]; sele
       // 中心行星 + 光环
       const pc = project(0, 0, 0, W, H);
       if (pc) {
-        const R = pc.k * 0.36;
+        const R = pc.k * 0.42;
         const glow = ctx.createRadialGradient(pc.x, pc.y, R * 0.3, pc.x, pc.y, R * 3.2);
-        glow.addColorStop(0, 'rgba(235,228,255,0.45)');
+        glow.addColorStop(0, 'rgba(235,228,255,0.6)');
         glow.addColorStop(1, 'rgba(235,228,255,0)');
         ctx.fillStyle = glow;
         ctx.beginPath();
@@ -221,6 +227,14 @@ function Galaxy({ memories, selected, onSelect }: { memories: MemoryItem[]; sele
         }
       }
       ctx.textBaseline = 'top';
+      const labelIds = new Set(
+        [...pts]
+          .filter((q) => q.p)
+          .sort((a, b) => importance(b.m) - importance(a.m) || b.m.createdAt - a.m.createdAt)
+          .filter((q, i, arr) => arr.slice(0, i).every((o) => Math.hypot(o.p!.x - q.p!.x, o.p!.y - q.p!.y) > 120 * dpr))
+          .slice(0, 4)
+          .map((q) => q.m.id),
+      );
       for (const q of pts) {
         if (!q.p) continue;
         const isSel = q.m.id === st.selectedId;
@@ -246,8 +260,9 @@ function Galaxy({ memories, selected, onSelect }: { memories: MemoryItem[]; sele
           ctx.lineTo(q.p.x, q.p.y + R * 9);
           ctx.stroke();
         }
-        // 标签
-        const la = st.labelAlpha * (st.selectedId && !isSel ? 0.35 : 1);
+        // 标签（只给最重要的几颗星和选中的星显示，避免重叠）
+        const showLabel = isSel || (!st.selectedId && labelIds.has(q.m.id));
+        const la = showLabel ? st.labelAlpha : 0;
         if (la > 0.02) {
           ctx.globalCompositeOperation = 'source-over';
           const lx = q.p.x + 10 * dpr, ly = q.p.y - 30 * dpr;

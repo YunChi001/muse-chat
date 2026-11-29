@@ -13,7 +13,7 @@ import { toast } from '../store/ui';
 const T = 16; // 瓦片像素
 const MW = 30, MH = 44;
 
-type Tile = 0 | 1 | 2 | 3 | 4 | 5; // 深水 浅水 沙 草 花 小路
+type Tile = 0 | 1 | 2 | 3 | 4 | 5 | 6; // 深水 浅水 沙 草 花 小路 农田
 
 const PAL: Record<string, string> = {
   k: '#2b2033', w: '#ffffff', s: '#ffe0cf', S: '#f5c1a6', h: '#f6d9e6', H: '#d8a7c4', e: '#3b2c4a', p: '#ff9fb8', b: '#8fb7ff', B: '#6b8fd8',
@@ -22,14 +22,12 @@ const PAL: Record<string, string> = {
 };
 
 const SPR: Record<string, string[]> = {
-  // 玩家：白发小天使
+  // 玩家：白发小天使（光环 + 翅膀，参考 93186）
   girl: [
-    '....hhhh....', '..hhhhhhhh..', '.hhhhhhhhhh.', '.hHsssssshH.', '.hsseseessh.', '.hsseseessh.', '..ssspssss..', '...ssssss...',
-    '..bbbwwbbb..', '.sbbbwwbbbs.', '.sbbbbbbbbs.', '..bbbbbbbb..', '..BBBBBBBB..', '...ss..ss...', '...kk..kk...', '............',
+    '.....yyyyyy.....', '....y......y....', '.....yyyyyy.....', '....LllllllL....', '...LllllllllL...', '..LllLLLLLLllL..', '..LlssssssssLL..', '..LsseesseessL..', '..LsseesseessL..', '..LsppssssppsL..', '...LsssSSsssL...', '.ww.CwwwwwwC.ww.', 'wwwwCwwyywwCwwww', 'wLwwswwwwwwswwLw', '.LL.CwwwwwwC.LL.', '...CwwwwwwwwC...', '...CCCCCCCCCC...', '.....ss..ss.....', '.....kk..kk.....',
   ],
   girl2: [
-    '....hhhh....', '..hhhhhhhh..', '.hhhhhhhhhh.', '.hHsssssshH.', '.hsseseessh.', '.hsseseessh.', '..ssspssss..', '...ssssss...',
-    '..bbbwwbbb..', '.sbbbwwbbbs.', '.sbbbbbbbbs.', '..bbbbbbbb..', '..BBBBBBBB..', '...ss...ss..', '...kk...kk..', '............',
+    '.....yyyyyy.....', '....y......y....', '.....yyyyyy.....', '....LllllllL....', '...LllllllllL...', '..LllLLLLLLllL..', '..LlssssssssLL..', '..LsseesseessL..', '..LsseesseessL..', '..LsppssssppsL..', '...LsssSSsssL...', 'ww..CwwwwwwC..ww', 'wLwwCwwyywwCwwLw', '.LL.swwwwwwws.L.', '....CwwwwwwC....', '...CwwwwwwwwC...', '...CCCCCCCCCC...', '....ss....ss....', '....kk....kk....',
   ],
   // AI：戴巫师帽的小螃蟹
   crab: [
@@ -46,6 +44,10 @@ const SPR: Record<string, string[]> = {
     '.....GGGGGG.....', '...GGgggggGGG...', '..GggggggggggG..', '.GgggggggggggggG', '.GggggggggggggGG', 'GgggggggggggggGG', 'GGgggggggggggGGG', '.GGGgggggggGGGG.',
     '..GGGGGGGGGGGG..', '....GGGGGGGG....', '......nnnn......', '......nNnn......', '......nnNn......', '.....nnnnnn.....', '................', '................',
   ],
+  fence: ['................', 'nn....nn....nn..', 'nNnnnnnNnnnnnNnn', 'nn....nn....nn..', 'nNnnnnnNnnnnnNnn', 'nn....nn....nn..', 'nn....nn....nn..'],
+  crop: ['...g..', '..gGg.', '.gGgGg', '..ogo.', '...g..'],
+  tuft: ['g.g.g', '.gGg.', '..G..'],
+  shell: ['.ww.', 'wppw', '.ww.'],
   rock: ['..LLLL..', '.LlllLL.', 'LllllLLL', 'LlllLLLL', '.LLLLLL.', '........'],
   coin: ['.yyyy.', 'yyYYyy', 'yYyyYy', 'yYyyYy', 'yyYYyy', '.yyyy.'],
   flower: ['.p.p.', 'ppypp', '.p.p.', '..g..', '..g..'],
@@ -95,7 +97,7 @@ function makeMap() {
       let rad = 1;
       for (const b of bumps) rad += Math.cos(ang * 3 + b.a) * 0.04 * b.s;
       const d = Math.hypot(dx, dy) / rad;
-      let t: Tile = d > 1.12 ? 0 : d > 1 ? 1 : d > 0.88 ? 2 : 3;
+      let t: Tile = d > 1.12 ? 0 : d > 1 ? 1 : d > 0.84 ? 2 : 3;
       if (t === 3 && r() < 0.05) t = 4;
       tiles[y].push(t);
     }
@@ -103,10 +105,14 @@ function makeMap() {
   // 小路
   for (let y = Math.floor(cy) - 4; y < cy + 8; y++) tiles[y][Math.floor(cx)] = 5;
   for (let x = Math.floor(cx) - 5; x < cx + 5; x++) tiles[Math.floor(cy) + 3][x] = 5;
+  // 农田
+  for (let y = Math.floor(cy) + 5; y < cy + 9; y++) for (let x = Math.floor(cx) + 2; x < cx + 7; x++) if (tiles[y]?.[x] === 3) tiles[y][x] = 6;
   const props: { k: string; x: number; y: number }[] = [];
+  for (let x = Math.floor(cx) + 2; x < cx + 7; x++) props.push({ k: 'fence', x: x + 0.5, y: cy + 4.9 });
+  for (let y = Math.floor(cy) + 5; y < cy + 9; y++) for (let x = Math.floor(cx) + 2; x < cx + 7; x++) if (tiles[y]?.[x] === 6 && (x + y) % 2 === 0) props.push({ k: 'crop', x: x + 0.5, y: y + 0.9 });
   const grass = (x: number, y: number) => tiles[Math.floor(y)]?.[Math.floor(x)] === 3;
   props.push({ k: 'house', x: cx - 1, y: cy - 7 });
-  for (let i = 0; i < 40; i++) {
+  for (let i = 0; i < 70; i++) {
     const x = 2 + r() * (MW - 4), y = 2 + r() * (MH - 4);
     if (!grass(x, y) || Math.abs(x - cx) < 3) continue;
     props.push({ k: r() < 0.75 ? 'tree' : 'rock', x, y });
@@ -115,13 +121,15 @@ function makeMap() {
 }
 
 const TILE_COL: Record<Tile, [string, string]> = {
-  0: ['#3a8fc4', '#3584b8'],
-  1: ['#6cc3df', '#62b8d6'],
-  2: ['#f3e2b0', '#ead6a0'],
-  3: ['#8fd06f', '#86c768'],
-  4: ['#8fd06f', '#86c768'],
-  5: ['#d9b98a', '#cfae7e'],
+  0: ['#3a8fc4', '#3889bd'],
+  1: ['#6cc3df', '#68bfdb'],
+  2: ['#f3e2b0', '#f0dda9'],
+  3: ['#8fd06f', '#8dcd6d'],
+  4: ['#8fd06f', '#8dcd6d'],
+  5: ['#d9b98a', '#d5b485'],
+  6: ['#9b6b45', '#976843'],
 };
+const SCALE: Record<string, number> = { house: 3, tree: 2, rock: 2, girl: 2, girl2: 2, crab: 2.5, crab2: 2.5, chick: 2, sheep: 2 };
 
 interface Ent {
   x: number;
@@ -132,7 +140,7 @@ interface Ent {
   speed: number;
   flip: boolean;
   wait: number;
-  say?: { text: string; until: number };
+  say?: { text: string; until: number; t0?: number };
 }
 
 const IDLE_LINES = ['这里的海风好舒服～', '你看那只小羊！', '我捡到一个贝壳 (｡•̀ᴗ-)✧', '要不要一起去海边？', '金币是我的！', '螃蟹也会累的…', '今天天气真好呀', '（横着走）'];
@@ -144,7 +152,8 @@ export function IslandPage() {
   const partner = chars[DEFAULT_CHARACTER_ID] ?? Object.values(chars)[0];
   const [coins, setCoins] = useState(0);
   const [log, setLog] = useState<{ who: string; text: string }[]>([]);
-  const [open, setOpen] = useState(true);
+  const [open, setOpen] = useState(false);
+  const [typing, setTyping] = useState(false);
   const [input, setInput] = useState('');
   const world = useRef<{ player: Ent; ai: Ent; animals: Ent[]; coins: { x: number; y: number; t: number }[]; map: ReturnType<typeof makeMap> } | null>(null);
   const coinsRef = useRef(0);
@@ -162,7 +171,7 @@ export function IslandPage() {
   const aiSay = (text: string) => {
     const w = world.current;
     if (!w) return;
-    w.ai.say = { text, until: performance.now() + 4200 };
+    w.ai.say = { text, until: performance.now() + 4200, t0: performance.now() };
     addLog(partner?.name ?? 'TA', text);
   };
 
@@ -170,7 +179,7 @@ export function IslandPage() {
     if (!msg.trim() || busy.current) return;
     addLog(userName, msg);
     const w = world.current;
-    if (w) w.player.say = { text: msg, until: performance.now() + 3500 };
+    if (w) w.player.say = { text: msg, until: performance.now() + 3500, t0: performance.now() };
     const s = useSettings.getState();
     const cfg = s.providerConfig(partner?.model);
     if (validateConfig(cfg) || !partner) {
@@ -211,13 +220,17 @@ export function IslandPage() {
       } while (!walk(x, y));
       animals.push(mk(i < 6 ? 'chick' : 'sheep', x, y, i < 6 ? 1.6 : 0.9));
     }
-    world.current = { player: mk('girl', MW / 2 + 1, MH / 2 + 3, 4), ai: mk('crab', MW / 2 - 2, MH / 2 + 4, 2.6), animals, coins: [], map };
+    // 出生点：南岸沙滩（参考图里两人站在海边）
+    let sy = MH - 1;
+    const sx = Math.floor(MW / 2) - 1;
+    while (sy > 0 && map.tiles[sy][sx] !== 2) sy--;
+    world.current = { player: mk('girl', sx + 0.5, sy - 0.2, 4), ai: mk('crab', sx + 3.2, sy + 0.1, 2.6), animals, coins: [], map };
     const w = world.current;
 
     let raf = 0;
     let last = performance.now();
     let scale = 3;
-    let camX = 0, camY = 0;
+    let camX = -1e9, camY = 0;
     const view = document.createElement('canvas');
     const vctx = view.getContext('2d')!;
 
@@ -225,12 +238,16 @@ export function IslandPage() {
       const dpr = Math.min(2, window.devicePixelRatio || 1);
       c.width = c.clientWidth * dpr;
       c.height = c.clientHeight * dpr;
-      scale = Math.max(2, Math.round((c.width / (MW * T)) * 1.6));
+      // 手机约 11.5 格宽；平板等宽屏按每格约 40px 展示更多地图，而不是无限放大
+      const across = Math.max(11.5, c.clientWidth / 40);
+      scale = Math.max(2, Math.round(c.width / (across * T)));
       view.width = Math.ceil(c.width / scale) + 1;
       view.height = Math.ceil(c.height / scale) + 1;
     };
     resize();
     window.addEventListener('resize', resize);
+    const ro = new ResizeObserver(() => resize());
+    ro.observe(c);
 
     const stepEnt = (e: Ent, dt: number) => {
       const dx = e.tx - e.x, dy = e.ty - e.y;
@@ -259,6 +276,12 @@ export function IslandPage() {
     let coinTimer = 2;
     let chatTimer = 12;
     const draw = (now: number) => {
+      if (!c.clientWidth || !c.clientHeight) {
+        last = now;
+        raf = requestAnimationFrame(draw);
+        return;
+      }
+      if (!c.width) resize();
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
       // 逻辑
@@ -285,12 +308,20 @@ export function IslandPage() {
           ai.tx = coin.x;
           ai.ty = coin.y;
         } else if (Math.random() < 0.6) {
-          ai.tx = p.x + (Math.random() - 0.5) * 3;
-          ai.ty = p.y + 1 + Math.random() * 1.5;
+          // 跟在玩家身侧（左右各留出名字牌的位置），不压到玩家
+          ai.tx = p.x + (Math.random() < 0.5 ? -1 : 1) * (2.4 + Math.random() * 1.2);
+          ai.ty = p.y + (Math.random() - 0.5) * 0.8;
         } else {
           ai.tx = ai.x + (Math.random() - 0.5) * 7;
           ai.ty = ai.y + (Math.random() - 0.5) * 7;
         }
+      }
+      // 别贴脸：TA 离玩家太近时往旁边让一让，避免名字牌互相遮挡
+      if (Math.abs(ai.x - p.x) < 1.8 && Math.abs(ai.y - p.y) < 1.4 && Math.hypot(ai.tx - ai.x, ai.ty - ai.y) < 0.1) {
+        const side = ai.x < p.x ? -1 : 1;
+        if (walk(p.x + side * 2.6, ai.y)) ai.tx = p.x + side * 2.6;
+        else ai.tx = p.x - side * 2.6;
+        ai.ty = p.y;
       }
       stepEnt(ai, dt);
       for (const a of w.animals) stepEnt(a, dt);
@@ -319,10 +350,14 @@ export function IslandPage() {
 
       // 相机跟随
       const vw = view.width, vh = view.height;
+      if (camX < -1e8) {
+        camX = p.x * T - vw / 2;
+        camY = p.y * T - vh * 0.4;
+      }
       camX += (p.x * T - vw / 2 - camX) * 0.08;
-      camY += (p.y * T - vh / 2 - camY) * 0.08;
-      camX = Math.max(-T * 2, Math.min(MW * T - vw + T * 2, camX));
-      camY = Math.max(-T * 2, Math.min(MH * T - vh + T * 2, camY));
+      camY += (p.y * T - vh * 0.4 - camY) * 0.08;
+      camX = Math.max(-vw * 0.3, Math.min(MW * T - vw * 0.7, camX));
+      camY = Math.max(-vh * 0.3, Math.min(MH * T - vh * 0.45, camY));
       const ox = Math.round(camX), oy = Math.round(camY);
 
       // 绘制
@@ -344,12 +379,29 @@ export function IslandPage() {
             vctx.fillRect(x * T - ox + 2, y * T - oy + 6, 4, 1);
           }
           if (t === 4) vctx.drawImage(sprite('flower'), x * T - ox + 5, y * T - oy + 5);
+          const hh = (x * 73856093) ^ (y * 19349663);
+          if (t === 3 || t === 4) {
+            vctx.fillStyle = 'rgba(60,120,50,0.18)';
+            for (let k = 0; k < 4; k++) vctx.fillRect(x * T - ox + ((hh >> (k * 3)) & 15), y * T - oy + ((hh >> (k * 3 + 2)) & 15), 1, 2);
+          }
+          if (t === 3 && (hh & 7) === 0) vctx.drawImage(sprite('tuft'), x * T - ox + (hh & 8), y * T - oy + ((hh >> 4) & 7) + 4);
+          if (t === 2 && (hh & 31) === 3) vctx.drawImage(sprite('shell'), x * T - ox + 6, y * T - oy + 6);
+          if (t === 6) {
+            vctx.fillStyle = 'rgba(0,0,0,0.12)';
+            vctx.fillRect(x * T - ox, y * T - oy + 4, T, 2);
+            vctx.fillRect(x * T - ox, y * T - oy + 11, T, 2);
+          }
+          if (t === 1 && map.tiles[y - 1]?.[x] === 2) {
+            vctx.fillStyle = `rgba(255,255,255,${0.55 + 0.25 * Math.sin(now / 500 + x)})`;
+            vctx.fillRect(x * T - ox, y * T - oy, T, 2);
+          }
         }
       // y 排序绘制实体
       const drawables: { y: number; f: () => void }[] = [];
       for (const pr of map.props) {
         const sp = sprite(pr.k);
-        drawables.push({ y: pr.y, f: () => vctx.drawImage(sp, Math.round(pr.x * T - ox - sp.width / 2), Math.round(pr.y * T - oy - sp.height + 4)) });
+        const k = SCALE[pr.k] ?? 1;
+        drawables.push({ y: pr.y, f: () => vctx.drawImage(sp, Math.round(pr.x * T - ox - (sp.width * k) / 2), Math.round(pr.y * T - oy - sp.height * k + 4), sp.width * k, sp.height * k) });
       }
       for (const cn of w.coins) {
         const bob = Math.sin((now - cn.t) / 200) * 1.5;
@@ -365,8 +417,9 @@ export function IslandPage() {
           y: e.y,
           f: () => {
             const px = Math.round(e.x * T - ox), py = Math.round(e.y * T - oy);
+            const k = SCALE[name] ?? 1;
             vctx.fillStyle = 'rgba(0,0,0,0.18)';
-            vctx.fillRect(px - sp.width / 2 + 1, py - 1, sp.width - 2, 2);
+            vctx.fillRect(px - (sp.width * k) / 2 + 2, py - 2, sp.width * k - 4, 3);
             vctx.save();
             if (e.flip) {
               vctx.translate(px, 0);
@@ -374,7 +427,7 @@ export function IslandPage() {
               vctx.translate(-px, 0);
             }
             const bob = e.kind === 'girl' && !moving ? Math.round(Math.sin(now / 400)) : 0;
-            vctx.drawImage(sp, px - Math.floor(sp.width / 2), py - sp.height + bob);
+            vctx.drawImage(sp, px - Math.floor((sp.width * k) / 2), py - sp.height * k + bob, sp.width * k, sp.height * k);
             vctx.restore();
           },
         });
@@ -393,36 +446,62 @@ export function IslandPage() {
 
       ctx.imageSmoothingEnabled = false;
       ctx.drawImage(view, 0, 0, vw * scale, vh * scale);
+      // 聚光暗角：以玩家为中心的柔光，四周压暗（参考图的夜景氛围）
+      {
+        const lx = (p.x * T - ox) * scale, ly = (p.y * T - oy - 12) * scale;
+        const vg = ctx.createRadialGradient(lx, ly, c.width * 0.18, lx, ly, c.width * 0.95);
+        vg.addColorStop(0, 'rgba(10,16,24,0)');
+        vg.addColorStop(0.55, 'rgba(10,16,24,0.22)');
+        vg.addColorStop(1, 'rgba(6,10,16,0.62)');
+        ctx.fillStyle = vg;
+        ctx.fillRect(0, 0, c.width, c.height);
+      }
 
       // 名字牌与气泡（高清绘制）
       const dpr = c.width / c.clientWidth;
       const tag = (e: Ent, label: string, badge: string, color: string) => {
-        const sx = (e.x * T - ox) * scale, sy = (e.y * T - oy - 18) * scale;
-        ctx.font = `bold ${11 * dpr}px "Courier New", "Noto Sans CJK SC", monospace`;
+        const sx = (e.x * T - ox) * scale, sy = (e.y * T - oy - (e.kind === 'girl' ? 40 : 31)) * scale;
+        ctx.font = `bold ${10 * dpr}px "Courier New", "Noto Sans CJK SC", monospace`;
         const tw = ctx.measureText(label).width + 10 * dpr;
         ctx.fillStyle = 'rgba(43,32,51,0.82)';
-        ctx.fillRect(sx - tw / 2, sy - 16 * dpr, tw, 15 * dpr);
+        ctx.fillRect(sx - tw / 2, sy - 15 * dpr, tw, 13 * dpr);
         ctx.fillStyle = color;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText(label, sx, sy - 8.5 * dpr);
+        ctx.fillText(label, sx, sy - 8 * dpr);
         ctx.fillStyle = '#ffd166';
-        ctx.font = `${9 * dpr}px "Noto Sans CJK SC", sans-serif`;
-        ctx.fillText(badge, sx, sy - 22 * dpr);
+        ctx.font = `${8 * dpr}px "Noto Sans CJK SC", sans-serif`;
+        ctx.fillText(badge, sx, sy - 20 * dpr);
         if (e.say && e.say.until > now) {
-          ctx.font = `${12 * dpr}px "Courier New", "Noto Sans CJK SC", monospace`;
-          const text = e.say.text.length > 18 ? e.say.text.slice(0, 18) + '…' : e.say.text;
-          const bw = ctx.measureText(text).width + 16 * dpr, bh = 22 * dpr;
-          const bx = sx - bw / 2, by = sy - 52 * dpr;
-          ctx.fillStyle = '#fffdf5';
-          ctx.fillRect(bx, by, bw, bh);
-          ctx.strokeStyle = '#3a2e48';
-          ctx.lineWidth = 2 * dpr;
-          ctx.strokeRect(bx, by, bw, bh);
-          ctx.fillStyle = '#fffdf5';
-          ctx.fillRect(sx - 4 * dpr, by + bh - 1, 8 * dpr, 5 * dpr);
-          ctx.fillStyle = '#3a2e48';
-          ctx.fillText(text, sx, by + bh / 2 + 1);
+          const age = now - (e.say.t0 ?? e.say.until - 4200);
+          const a = Math.min(1, Math.max(0, age / 220), (e.say.until - now) / 300);
+          ctx.globalAlpha = a;
+          ctx.font = `${12 * dpr}px "Noto Serif SC", "Noto Sans CJK SC", serif`;
+          const text = e.say.text.length > 16 ? e.say.text.slice(0, 16) + '…' : e.say.text;
+          const bw = ctx.measureText(text).width + 22 * dpr, bh = 24 * dpr;
+          const lift = (1 - a) * 6 * dpr;
+          // 气泡放在角色两侧（玩家在左、TA 在右），用小圆点连到角色，参考 93186
+          const side = e === w.player ? -1 : 1;
+          const ax = sx + side * 22 * dpr, ay = sy + 34 * dpr;
+          const bx = Math.max(6 * dpr, Math.min(c.width - bw - 6 * dpr, side < 0 ? ax - 12 * dpr - bw : ax + 12 * dpr)), by = ay - bh / 2 + lift;
+          ctx.fillStyle = 'rgba(255,255,255,0.9)';
+          ctx.beginPath();
+          ctx.arc(ax, ay, 4 * dpr, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = 'rgba(52,56,60,0.9)';
+          ctx.beginPath();
+          ctx.arc(ax, ay, 2 * dpr, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = 'rgba(52,56,60,0.82)';
+          ctx.beginPath();
+          ctx.roundRect(bx, by, bw, bh, bh / 2);
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+          ctx.lineWidth = 1 * dpr;
+          ctx.stroke();
+          ctx.fillStyle = '#f4f1ea';
+          ctx.fillText(text, bx + bw / 2, by + bh / 2 + 1);
+          ctx.globalAlpha = 1;
         }
       };
       tag(p, userName, '✦ 小天使', '#ffffff');
@@ -439,12 +518,12 @@ export function IslandPage() {
       const wy = ((ev.clientY - rect.top) * dpr) / scale + camY;
       const tx = wx / T, ty = wy / T;
       // 点到角色：互动
-      if (Math.hypot(tx - w.ai.x, ty - (w.ai.y - 0.5)) < 1.2) {
+      if (Math.hypot(tx - w.ai.x, ty - (w.ai.y - 0.9)) < 1.4) {
         aiSay(['干嘛戳我 (｀へ´)', '嘿嘿 痒', '要一起捡金币吗', '螃蟹钳！✂'][Math.floor(Math.random() * 4)]);
         return;
       }
       for (const a of w.animals)
-        if (Math.hypot(tx - a.x, ty - (a.y - 0.3)) < 0.9) {
+        if (Math.hypot(tx - a.x, ty - (a.y - 0.5)) < 0.9) {
           a.say = { text: a.kind === 'chick' ? '咕咕！' : '咩～', until: performance.now() + 1500 };
           addLog(a.kind === 'chick' ? '小鸡' : '小羊', a.kind === 'chick' ? '咕咕！' : '咩～');
           return;
@@ -455,62 +534,69 @@ export function IslandPage() {
       }
     };
     c.addEventListener('pointerdown', tap);
-    setTimeout(() => aiSay('我看到岛了！我现在是小螃蟹 🦀'), 1200);
+    setTimeout(() => aiSay('我看到岛了！我现在是小螃蟹 ✦'), 1200);
     return () => {
       cancelAnimationFrame(raf);
       window.removeEventListener('resize', resize);
+      ro.disconnect();
       c.removeEventListener('pointerdown', tap);
     };
   }, [partner?.id, userName]);
 
+  const send = () => {
+    void talk(input);
+    setInput('');
+  };
+  const lines = log.slice(open ? -5 : -1);
   return (
     <div className="island-wrap">
       <canvas ref={ref} />
-      <div className="island-top">
-        <div className="px-coin">◎ {coins}</div>
-        <span style={{ flex: 1 }} />
-        <div className="px-coin" style={{ color: '#fff' }}>
-          ☀ Muse Island
-        </div>
-      </div>
+      {/* HUD（参考 93186）：底部居中的半透明聊天条 + 三枚像素按钮 */}
       <div className="hud">
+        <motion.div layout className={`hud-log ${open ? 'open' : ''}`} transition={{ type: 'spring', stiffness: 420, damping: 38 }}>
+          <div className="hud-lines">
+            {lines.length === 0 ? (
+              <div className="ln">聊天 · 还没人说话</div>
+            ) : (
+              <AnimatePresence initial={false}>
+                {lines.map((l, i) => (
+                  <motion.div className="ln" key={log.length - lines.length + i} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.25 }}>
+                    <b>{l.who}</b> · {l.text}
+                  </motion.div>
+                ))}
+              </AnimatePresence>
+            )}
+          </div>
+          <button className="hud-mini" onClick={() => setOpen((o) => !o)}>{open ? '收起' : '展开'}</button>
+          <button className="hud-mini" onClick={() => setTyping(true)} aria-label="说话">↑</button>
+        </motion.div>
         <AnimatePresence>
-          {open && (
-            <motion.div className="hud-chat" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 10 }}>
-              {log.length === 0 && <div className="ln">聊天 · 还没人说话</div>}
-              {log.slice(-6).map((l, i) => (
-                <div className="ln" key={i}>
-                  <b>{l.who}</b>：{l.text}
-                </div>
-              ))}
+          {typing && (
+            <motion.div className="hud-row" initial={{ opacity: 0, y: 8, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 8 }} transition={{ duration: 0.2 }}>
+              <input
+                className="px-input"
+                autoFocus
+                value={input}
+                placeholder="说话…"
+                onChange={(e) => setInput(e.target.value)}
+                onBlur={() => !input && setTyping(false)}
+                onKeyDown={(e) => e.key === 'Enter' && send()}
+              />
+              <button className="px-chip" onClick={send}>发送</button>
             </motion.div>
           )}
         </AnimatePresence>
-        <div className="hud-row">
-          <input
-            className="px-input"
-            value={input}
-            placeholder="说话…"
-            onChange={(e) => setInput(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') {
-                void talk(input);
-                setInput('');
-              }
-            }}
-          />
-          <button
-            className="px-btn"
-            onClick={() => {
-              void talk(input);
-              setInput('');
-            }}
-          >
+        <div className="hud-btns">
+          <span className="px-chip coin">
+            <i />
+            {coins}
+          </span>
+          <motion.button className="px-chip" whileTap={{ y: 2 }} onClick={() => setTyping((t) => !t)}>
             说话
-          </button>
-          <button className="px-btn" onClick={() => setOpen((o) => !o)}>
+          </motion.button>
+          <motion.button className="px-chip" whileTap={{ y: 2 }} onClick={() => setOpen((o) => !o)}>
             {open ? '收起' : '展开'}
-          </button>
+          </motion.button>
         </div>
       </div>
     </div>

@@ -321,7 +321,10 @@ export async function generateTurn(convId: string, charId: string, signal: Abort
         const elapsed = performance.now() - lastCommit;
         if (need > elapsed) await sleep(need - elapsed, signal);
       }
+      const stepsBefore = steps.length;
       for (const a of actions) await runAction(a);
+      // 后续动作产生的步骤补进第一条消息的思考块
+      if (firstMsgId && steps.length > stepsBefore) await useChat.getState().updateMessage(firstMsgId, convId, { thought: thoughtNow() });
       if (text) {
         const isFirst = firstMsgId === null;
         const id = uid('m_');
@@ -341,9 +344,6 @@ export async function generateTurn(convId: string, charId: string, signal: Abort
         lastCommit = performance.now();
         void haptic();
         void backgroundNotify(convId, ch.name, text);
-      } else if (actions.length && firstMsgId) {
-        // 后续动作步骤补进第一条消息的思考块
-        await useChat.getState().updateMessage(firstMsgId, convId, { thought: thoughtNow() });
       }
       useChat.getState().patchLive(convId, { partial: s.replyMode === 'stream' ? stripPartialTags(splitter.partial) : '', typing: s.replyMode === 'human' ? out.size > 0 || !streamDone : true });
     }

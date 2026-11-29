@@ -31,6 +31,8 @@ async function boot() {
     if (open) useUI.setState(open === 'chat' ? { stack: [{ name: 'chat', params: { convId: 'c_muse' }, key: 'demo-chat' }] } : { stack: [{ name: open as any, params: { characterId: 'muse' }, key: 'demo-' + open }] });
     const tab = q.get('tab');
     if (tab) useUI.setState({ tab: tab as any });
+    // 仅演示模式：供截图/冒烟脚本驱动路由
+    (window as any).__museUI = useUI;
   }
 
   ReactDOM.createRoot(document.getElementById('root')!).render(

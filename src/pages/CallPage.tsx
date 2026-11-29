@@ -24,6 +24,10 @@ function Blob({ level }: { level: React.MutableRefObject<number> }) {
     const dust = Array.from({ length: 70 }, () => ({ a: Math.random() * Math.PI * 2, r: 0.25 + Math.random() * 0.75, s: Math.random() * 1.4 + 0.3, v: (Math.random() - 0.5) * 0.002 }));
     const color = getComputedStyle(document.documentElement).getPropertyValue('--text').trim() || '#555';
     const draw = (now: number) => {
+      if (!c.clientWidth || !c.clientHeight) {
+        raf = requestAnimationFrame(draw);
+        return;
+      }
       const dpr = Math.min(2, window.devicePixelRatio || 1);
       if (c.width !== c.clientWidth * dpr) {
         c.width = c.clientWidth * dpr;

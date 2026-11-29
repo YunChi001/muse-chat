@@ -1,12 +1,15 @@
 import { motion } from 'framer-motion';
+import { useMemo } from 'react';
 import { useChat } from '../store/chat';
 import { useUI } from '../store/ui';
 import { Avatar, Tap, listItem, listStagger } from '../components/ui';
 import { IPlus, IChevron, IUsers } from '../components/Icons';
 
 export function Contacts({ onChat }: { onChat: (convId: string) => void }) {
-  const characters = useChat((s) => Object.values(s.characters).sort((a, b) => a.createdAt - b.createdAt));
-  const groups = useChat((s) => s.conversations.filter((c) => c.kind === 'group'));
+  const charMap = useChat((s) => s.characters);
+  const conversations = useChat((s) => s.conversations);
+  const characters = useMemo(() => Object.values(charMap).sort((a, b) => a.createdAt - b.createdAt), [charMap]);
+  const groups = useMemo(() => conversations.filter((c) => c.kind === 'group'), [conversations]);
   return (
     <div className="page with-tabbar">
       <div className="page-header">

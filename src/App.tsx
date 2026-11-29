@@ -79,7 +79,18 @@ function TabRoot({ wide }: { wide: boolean }) {
       >
         {tab === 'chats' && <ChatList selectedId={selected} onOpen={openChat} />}
         {tab === 'contacts' && <Contacts onChat={openChat} />}
-        {tab === 'home' && <IslandPage />}
+        {tab === 'home' &&
+          (wide ? (
+            // 平板：小岛在右侧大画布里运行，左栏只放说明
+            <div className="page">
+              <div className="placeholder" style={{ position: 'absolute', inset: 0 }}>
+                <span className="script">Island</span>
+                <span style={{ letterSpacing: 3 }}>像素小岛 · 在右侧和 TA 一起玩</span>
+              </div>
+            </div>
+          ) : (
+            <IslandPage />
+          ))}
         {tab === 'moments' && <MomentsPage />}
         {tab === 'me' && <MePage />}
       </motion.div>
@@ -220,7 +231,9 @@ export default function App() {
     if (!['satin', 'classic', 'pixel'].includes(theme ?? '')) document.documentElement.style.setProperty('--bubble-radius', `${bubbleRadius}px`);
   });
 
-  const onMusic = stack[stack.length - 1]?.name === 'music' || stack[stack.length - 1]?.name === 'call';
+  const topName = stack[stack.length - 1]?.name;
+  const tab = useUI((s) => s.tab);
+  const onMusic = topName === 'music' || topName === 'call' || topName === 'memory' || (!topName && tab === 'home');
 
   return (
     <div className={`app ${hasBg ? 'has-bg-image' : ''}`}>
@@ -234,7 +247,12 @@ export default function App() {
             </aside>
             <main className="pane-right">
               <AnimatePresence initial={false}>
-                {stack.length === 0 && (
+                {stack.length === 0 && tab === 'home' && (
+                  <motion.div key="island" className="layer" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+                    <IslandPage />
+                  </motion.div>
+                )}
+                {stack.length === 0 && tab !== 'home' && (
                   <motion.div key="ph" className="placeholder" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
                     <span className="script">Muse</span>
                     <span style={{ letterSpacing: 3 }}>选一个会话开始聊天吧</span>
@@ -260,7 +278,8 @@ export default function App() {
           </div>
         )}
       </div>
-      {hasTrack && !onMusic && <MiniPlayer />}
+      {/* 迷你播放器只在主界面出现，避免遮挡设置/编辑页表单 */}
+      {hasTrack && !onMusic && stack.length === 0 && <MiniPlayer />}
       <Banner />
       <Toasts />
       <DialogHost />

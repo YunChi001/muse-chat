@@ -1,4 +1,4 @@
-import { AnimatePresence, motion, useMotionValue, animate } from 'framer-motion';
+import { AnimatePresence, motion, useMotionValue, animate, useDragControls } from 'framer-motion';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { usePlayer } from '../music/player';
 import { currentLineIndex } from '../music/lrc';
@@ -7,7 +7,7 @@ import { useChat } from '../store/chat';
 import { useUI, toast } from '../store/ui';
 import { Avatar, Sheet, Slider, Tap } from '../components/ui';
 import { Disc } from '../components/Music';
-import { IBack, IPlus, IPlay, IPause, IPrev, INext, ILoop, IShuffle, IMore, IHeadphone, IMusic } from '../components/Icons';
+import { IBack, IPlus, IPlay, IPause, IPrev, INext, ILoop, IShuffle, IMore, IHeadphone, IMusic, IChevron } from '../components/Icons';
 import { formatDuration, pickFiles, resizeImage, uid, fileToText } from '../lib/util';
 import { kvGet, kvSet } from '../db';
 import type { LyricNote, Track } from '../types';
@@ -47,12 +47,12 @@ function Carousel({ tracks, onPick }: { tracks: Track[]; onPick: (t: Track) => v
     >
       {tracks.map((t, i) => {
         const off = i - idx + dx / 170;
-        if (Math.abs(off) > 3) return null;
+        if (Math.abs(off) > 3.5) return null;
         return (
           <motion.button
             key={t.id}
             className="cc"
-            animate={{ x: off * 132, rotateY: -off * 22, rotateZ: off * 4, scale: 1 - Math.min(0.3, Math.abs(off) * 0.12), y: Math.abs(off) * 14, opacity: 1 - Math.min(0.6, Math.abs(off) * 0.22) }}
+            animate={{ x: off * 96, rotateY: -off * 16, rotateZ: off * 7, scale: 1 - Math.min(0.24, Math.abs(off) * 0.08), y: off * off * 7, opacity: 1 - Math.min(0.55, Math.abs(off) * 0.16) }}
             transition={dx ? { duration: 0 } : { type: 'spring', stiffness: 300, damping: 30 }}
             style={{ zIndex: 10 - Math.round(Math.abs(off) * 2) }}
             onClick={() => (i === idx ? onPick(t) : setIdx(i))}
@@ -120,6 +120,8 @@ export function MusicPage() {
   const t = p.current();
   const [tab, setTab] = useState<DeckTab>('rec');
   const [view, setView] = useState<'disc' | 'lyrics'>('disc');
+  const [np, setNp] = useState(false);
+  const npDrag = useDragControls();
   const [menu, setMenu] = useState<Track | null>(null);
   const [notes, setNotes] = useState<LyricNote[]>([]);
   const partner = chat.characters[DEFAULT_CHARACTER_ID] ?? Object.values(chat.characters)[0];
@@ -161,8 +163,15 @@ export function MusicPage() {
   const pct = p.duration ? ((seekVal ?? p.position) / p.duration) * 100 : 0;
   const hours = (p.listenedSec / 3600).toFixed(p.listenedSec < 3600 ? 1 : 0);
 
+  // 正在播放（唱片页）作为从底部升起的全屏层；安卓返回键先关它
+  useEffect(() => {
+    if (!np) return;
+    const id = useUI.getState().pushOverlay(() => setNp(false));
+    return () => useUI.getState().removeOverlay(id);
+  }, [np]);
+
   return (
-    <div className="page">
+    <div className="page deck-page">
       <div className="page-header">
         <Tap className="circle-btn" scale={0.88} onClick={() => useUI.getState().pop()}>
           <IBack />
@@ -176,7 +185,184 @@ export function MusicPage() {
           <IPlus />
         </Tap>
       </div>
-      <div className="page-body" style={{ paddingTop: 0 }}>
+      <div className="page-body deck-body">
+        {/* 用户卡（参考 93174）：带小兔耳的头像 + 名字 + 心情 */}
+        <motion.div className="deck-profile" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}>
+          <div className="deck-ava">
+            <i className="ear l" />
+            <i className="ear r" />
+            <Avatar src={s.userAvatar} size={86} ring />
+          </div>
+          <div className="nm">{s.userName}</div>
+          <div className="mood">✧✕ {s.moodLine} ✕✧</div>
+        </motion.div>
+        <div className="deck-chips">
+          {(
+            [
+              ['list', '我喜欢的音乐', p.tracks.length, p.tracks[0]],
+              ['heart', '心动', liked.length, liked[0]],
+            ] as [DeckTab, string, number, Track | undefined][]
+          ).map(([k, label, n, cv]) => (
+            <Tap key={k} className={`deck-chip ${tab === k ? 'on' : ''}`} scale={0.96} onClick={() => setTab(k)}>
+              <span className="cv">{cv?.cover ? <img src={cv.cover} alt="" /> : <IMusic />}</span>
+              <span className="tx">
+                <b>{label}</b>
+                <small>{n} 首</small>
+              </span>
+            </Tap>
+          ))}
+        </div>
+
+        {!t && (
+          <div className="empty">
+            <span className="kao">♪(´ε｀ )</span>
+            还没有歌。导入本地音乐、添加网络链接，或先听一首内置的小曲子
+            <div className="btn-row" style={{ justifyContent: 'center' }}>
+              <Tap className="btn primary" onClick={importLocal}>
+                导入本地音乐
+              </Tap>
+              <Tap className="btn" onClick={addUrl}>
+                添加链接
+              </Tap>
+              <Tap
+                className="btn"
+                onClick={async () => {
+                  const id = await addDemoTrack();
+                  await p.load();
+                  void p.play(id);
+                }}
+              >
+                试听示例
+              </Tap>
+            </div>
+          </div>
+        )}
+
+        {/* 选曲 */}
+        <div className="deck-tabs" style={{ marginTop: 16 }}>
+          {(
+            [
+              ['rec', '◇ 推荐'],
+              ['list', '≡ 歌单'],
+              ['heart', '❀ 心动'],
+              ['echo', '✎ 留声'],
+            ] as [DeckTab, string][]
+          ).map(([k, l]) => (
+            <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>
+              {l}
+              {tab === k && <motion.i layoutId="deck-ul" className="ul" />}
+            </button>
+          ))}
+        </div>
+        <AnimatePresence mode="wait">
+          <motion.div key={tab} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}>
+            {tab === 'rec' &&
+              (p.tracks.length ? (
+                <>
+                  <Carousel tracks={p.tracks} onPick={(x) => (x.id === p.currentId ? setNp(true) : void p.play(x.id))} />
+                  {t && (
+                    <div className="deck-lyrics" onClick={() => setNp(true)}>
+                      <Lyrics height={150} align="left" />
+                    </div>
+                  )}
+                </>
+              ) : (
+                <div className="empty">歌单还是空的</div>
+              ))}
+            {(tab === 'list' || tab === 'heart') && (
+              <div>
+                <div className="section-title" style={{ marginTop: 6 }}>
+                  <span className="en">{tab === 'list' ? 'Playlist' : 'Hearts'}</span>
+                  {tab === 'list' ? '歌单' : '心动'} · {(tab === 'list' ? p.tracks : liked).length} SONGS
+                </div>
+                {(tab === 'list' ? p.tracks : liked).map((x, i) => (
+                  <motion.button key={x.id} className={`track-item ${x.id === p.currentId ? 'cur' : ''}`} onClick={() => void p.play(x.id)} whileTap={{ scale: 0.98 }} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.03 }}>
+                    <span className="idx">{x.id === p.currentId && p.playing ? <span className="eq"><i /><i /><i /></span> : String(i + 1).padStart(2, '0')}</span>
+                    <div className="tm">
+                      <b>{x.title}</b>
+                      <span>{x.artist}</span>
+                    </div>
+                    <span className="du">{x.duration ? formatDuration(x.duration) : x.source === 'url' ? '在线' : ''}</span>
+                    <span className="icon-btn" style={{ width: 30, height: 30 }} onClick={(e) => { e.stopPropagation(); setMenu(x); }}>
+                      <IMore />
+                    </span>
+                  </motion.button>
+                ))}
+                {tab === 'heart' && !liked.length && <div className="empty">点 ✿ 把喜欢的歌放进心动</div>}
+              </div>
+            )}
+            {tab === 'echo' && (
+              <div>
+                <div className="section-title" style={{ marginTop: 6 }}>
+                  <span className="en">Echoes</span>留声 · {notes.length} NOTES
+                </div>
+                {notes.map((n, i) => (
+                  <motion.div key={n.id} className={`note-item ${i % 2 ? 'r' : ''}`} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.08, duration: 0.4 }}>
+                    <b>{n.text}</b>
+                    {n.note && <span>{n.note}</span>}
+                    <i>— {n.title}</i>
+                  </motion.div>
+                ))}
+                {!notes.length && <div className="empty">在歌词页点 🎧 收藏正在唱的那句</div>}
+              </div>
+            )}
+          </motion.div>
+        </AnimatePresence>
+      </div>
+
+      {/* 底部迷你播放条（参考 93174）：唱片 + 歌名 + ✿，暂停键单独成圆 */}
+      {t && (
+        <motion.div className="deck-mini" initial={{ y: 40, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ type: 'spring', stiffness: 380, damping: 32, delay: 0.1 }}>
+          <motion.button className="pill" whileTap={{ scale: 0.97 }} onClick={() => setNp(true)}>
+            <Disc cover={t.cover} size={38} spinning={p.playing} />
+            <span className="mt">
+              <b>{t.title}</b>
+              <span>{t.artist}</span>
+            </span>
+            <span
+              className="fl"
+              onClick={(e) => {
+                e.stopPropagation();
+                p.toggleLike(t.id);
+              }}
+            >
+              <Flower on={t.liked} />
+            </span>
+          </motion.button>
+          <Tap className="pp" scale={0.85} onClick={p.toggle}>
+            {p.playing ? <IPause /> : <IPlay />}
+          </Tap>
+        </motion.div>
+      )}
+
+      <AnimatePresence>
+        {np && t && (
+          <motion.div
+            className="np-sheet"
+            initial={{ y: '100%' }}
+            animate={{ y: 0 }}
+            exit={{ y: '100%' }}
+            transition={{ type: 'spring', stiffness: 300, damping: 36 }}
+            drag="y"
+            dragListener={false}
+            dragControls={npDrag}
+            dragConstraints={{ top: 0, bottom: 0 }}
+            dragElastic={{ top: 0, bottom: 0.7 }}
+            onDragEnd={(_, i) => (i.offset.y > 110 || i.velocity.y > 600) && setNp(false)}
+          >
+            <div className="page-header" onPointerDown={(e) => npDrag.start(e)} style={{ touchAction: 'none' }}>
+              <Tap className="circle-btn" scale={0.88} onClick={() => setNp(false)}>
+                <IChevron style={{ transform: 'rotate(90deg)' }} />
+              </Tap>
+              <div className="np-head">
+                <span className="script">Disc</span>
+                <small>唱片 · DISC · NOW PLAYING</small>
+              </div>
+              <Tap className="circle-btn" scale={0.88} onClick={() => setMenu(t)}>
+                <IMore />
+              </Tap>
+            </div>
+            <div className="page-body" style={{ paddingTop: 0 }}>
         <div className="together">
           <Avatar src={s.userAvatar} size={46} ring />
           <div className="cable">
@@ -188,9 +374,7 @@ export function MusicPage() {
           {s.userName} & {partner?.name} 一起听了 {hours} 小时 · <span className="serif" style={{ fontStyle: 'italic' }}>{s.moodLine}</span>
         </div>
 
-        {/* 正在播放 */}
-        {t ? (
-          <div style={{ marginTop: 6 }}>
+            <div style={{ marginTop: 6 }}>
             <AnimatePresence mode="wait" initial={false}>
               {view === 'disc' ? (
                 <motion.div key="disc" initial={{ opacity: 0, scale: 0.97 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.97 }} transition={{ duration: 0.35 }}>
@@ -287,90 +471,10 @@ export function MusicPage() {
             </div>
             {p.error && <div className="test-result bad">{p.error}</div>}
           </div>
-        ) : (
-          <div className="empty">
-            <span className="kao">♪(´ε｀ )</span>
-            还没有歌。导入本地音乐、添加网络链接，或先听一首内置的小曲子
-            <div className="btn-row" style={{ justifyContent: 'center' }}>
-              <Tap className="btn primary" onClick={importLocal}>
-                导入本地音乐
-              </Tap>
-              <Tap className="btn" onClick={addUrl}>
-                添加链接
-              </Tap>
-              <Tap
-                className="btn"
-                onClick={async () => {
-                  const id = await addDemoTrack();
-                  await p.load();
-                  void p.play(id);
-                }}
-              >
-                试听示例
-              </Tap>
             </div>
-          </div>
-        )}
-
-        {/* 选曲 */}
-        <div className="deck-tabs" style={{ marginTop: 16 }}>
-          {(
-            [
-              ['rec', '◇ 推荐'],
-              ['list', '≡ 歌单'],
-              ['heart', '❀ 心动'],
-              ['echo', '✎ 留声'],
-            ] as [DeckTab, string][]
-          ).map(([k, l]) => (
-            <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>
-              {l}
-              {tab === k && <motion.i layoutId="deck-ul" className="ul" />}
-            </button>
-          ))}
-        </div>
-        <AnimatePresence mode="wait">
-          <motion.div key={tab} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}>
-            {tab === 'rec' && (p.tracks.length ? <Carousel tracks={p.tracks} onPick={(x) => void p.play(x.id)} /> : <div className="empty">歌单还是空的</div>)}
-            {(tab === 'list' || tab === 'heart') && (
-              <div>
-                <div className="section-title" style={{ marginTop: 6 }}>
-                  <span className="en">{tab === 'list' ? 'Playlist' : 'Hearts'}</span>
-                  {tab === 'list' ? '歌单' : '心动'} · {(tab === 'list' ? p.tracks : liked).length} SONGS
-                </div>
-                {(tab === 'list' ? p.tracks : liked).map((x, i) => (
-                  <motion.button key={x.id} className={`track-item ${x.id === p.currentId ? 'cur' : ''}`} onClick={() => void p.play(x.id)} whileTap={{ scale: 0.98 }} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.03 }}>
-                    <span className="idx">{x.id === p.currentId && p.playing ? <span className="eq"><i /><i /><i /></span> : String(i + 1).padStart(2, '0')}</span>
-                    <div className="tm">
-                      <b>{x.title}</b>
-                      <span>{x.artist}</span>
-                    </div>
-                    <span className="du">{x.duration ? formatDuration(x.duration) : x.source === 'url' ? '在线' : ''}</span>
-                    <span className="icon-btn" style={{ width: 30, height: 30 }} onClick={(e) => { e.stopPropagation(); setMenu(x); }}>
-                      <IMore />
-                    </span>
-                  </motion.button>
-                ))}
-                {tab === 'heart' && !liked.length && <div className="empty">点 ✿ 把喜欢的歌放进心动</div>}
-              </div>
-            )}
-            {tab === 'echo' && (
-              <div>
-                <div className="section-title" style={{ marginTop: 6 }}>
-                  <span className="en">Echoes</span>留声 · {notes.length} NOTES
-                </div>
-                {notes.map((n, i) => (
-                  <motion.div key={n.id} className={`note-item ${i % 2 ? 'r' : ''}`} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.08, duration: 0.4 }}>
-                    <b>{n.text}</b>
-                    {n.note && <span>{n.note}</span>}
-                    <i>— {n.title}</i>
-                  </motion.div>
-                ))}
-                {!notes.length && <div className="empty">在歌词页点 🎧 收藏正在唱的那句</div>}
-              </div>
-            )}
           </motion.div>
-        </AnimatePresence>
-      </div>
+        )}
+      </AnimatePresence>
 
       <Sheet open={!!menu} onClose={() => setMenu(null)}>
         <div className="menu-list">
