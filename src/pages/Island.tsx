@@ -317,7 +317,7 @@ export function IslandPage() {
         }
       }
       // 别贴脸：TA 离玩家太近时往旁边让一让，避免名字牌互相遮挡
-      if (Math.abs(ai.x - p.x) < 1.8 && Math.abs(ai.y - p.y) < 1.4 && Math.hypot(ai.tx - ai.x, ai.ty - ai.y) < 0.1) {
+      if (Math.abs(ai.x - p.x) < 1.8 && Math.abs(ai.y - p.y) < 2.8 && Math.hypot(ai.tx - ai.x, ai.ty - ai.y) < 0.1) {
         const side = ai.x < p.x ? -1 : 1;
         if (walk(p.x + side * 2.6, ai.y)) ai.tx = p.x + side * 2.6;
         else ai.tx = p.x - side * 2.6;

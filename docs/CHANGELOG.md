@@ -12,3 +12,9 @@
 - 像素小岛、日记、信、日程（Journey）、语音通话（TTS）、拍一拍、备份导入导出。
 - 平板双栏、Android 返回键、安全区、键盘适配。
 - GitHub Actions：测试 + 构建 + 签名 APK + Release。
+### Fixed
+- 联系人 / 新建群聊崩溃（React #185）；动作步骤未写入思考块；Canvas 页面退场 NaN 崩溃；像素主题颜文字表情不可见。
+### Changed
+- Music Deck 与 Disc 页按参考 93174/93200 重排；像素小岛视觉与 HUD 按参考 93186 重做；AI 头像与气泡底部对齐；平板小岛占右栏。
+### Docs
+- 中文 README、REFERENCE_ANALYSIS（逐张参考分析 + 动效 + 差距表）、应用截图。
