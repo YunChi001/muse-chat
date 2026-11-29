@@ -1,0 +1,15 @@
+Muse Chat（星瞳）
+Copyright (c) 2026 YunChi001 — MIT License
+
+本项目代码为独立编写。以下开源项目的设计与实现思路被参考（未逐字复制源码）：
+- eventsource-parser (MIT) — https://github.com/rexxars/eventsource-parser — SSE 增量解析思路
+- ChatGPT-Next-Web / NextChat (MIT) — https://github.com/ChatGPTNextWeb/NextChat — 多服务商流式请求、reasoning_content 处理思路
+- LobeChat、Chatbox、SillyTavern：仅作产品交互参考（许可证为 LobeHub Community / GPL / AGPL，未使用其代码）
+
+依赖（随 APK 分发）：
+- React / React DOM (MIT), Zustand (MIT), Dexie (Apache-2.0), Framer Motion (MIT)
+- Capacitor 及官方插件 (MIT), @capacitor-community/text-to-speech (MIT)
+- 字体（SIL Open Font License 1.1，经 @fontsource 打包）：Cormorant Garamond、Great Vibes、Caveat、Quicksand
+
+视觉参考：抖音创作者「不容忆」自建 AI 伴侣 App 的公开截图（仅用于界面风格参考，未使用其素材）。
+内置示例曲《Starlight Lullaby》由程序实时合成，无版权限制。

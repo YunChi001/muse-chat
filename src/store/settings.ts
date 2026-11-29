@@ -1,0 +1,172 @@
+import { create } from 'zustand';
+import { kvGet, kvSet } from '../db';
+import { getPreset, type ProviderConfig } from '../providers';
+import type { InterruptMode } from '../engine/queue';
+
+export type BubbleStyle = 'solid' | 'glass' | 'outline' | 'notail';
+
+export interface ProviderSlot {
+  apiKey: string;
+  baseUrl: string;
+  model: string;
+}
+
+export interface Settings {
+  activePreset: string;
+  providers: Record<string, ProviderSlot>;
+  temperature: number;
+  maxTokens: number;
+  contextSize: number;
+
+  userName: string;
+  userAvatar: string;
+
+  replyMode: 'human' | 'stream';
+  typingSpeed: number;
+  interruptMode: InterruptMode;
+  debounceMs: number;
+  maxBubbleLen: number;
+  doubleText: boolean;
+  proactiveMinutes: number;
+  innerThoughts: boolean;
+  showThoughts: boolean;
+  autoMemory: boolean;
+  vision: boolean;
+  readReceipts: boolean;
+  haptics: boolean;
+  groupMaxResponders: number;
+
+  theme: string;
+  bubbleStyle: BubbleStyle;
+  bubbleRadius: number;
+  fontSize: number;
+  bgImage: string;
+  bgBlur: number;
+  bgDim: number;
+
+  listenTogether: boolean;
+  lastDiaryAt: number;
+  /** 纪念日（在一起的第一天） */
+  anniversary: number;
+  /** 拍一拍文案，如 “拍了拍 Dawn 的脑袋” */
+  nudgeText: string;
+  avatarEveryBubble: boolean;
+  moodLine: string;
+  notifyInBackground: boolean;
+  sense: boolean;
+  ttsRate: number;
+}
+
+export const DEFAULT_SETTINGS: Settings = {
+  activePreset: 'deepseek',
+  providers: {},
+  temperature: 0.9,
+  maxTokens: 800,
+  contextSize: 40,
+  userName: '你',
+  userAvatar: 'preset:user',
+  replyMode: 'human',
+  typingSpeed: 1,
+  interruptMode: 'interrupt',
+  debounceMs: 1400,
+  maxBubbleLen: 60,
+  doubleText: true,
+  proactiveMinutes: 0,
+  innerThoughts: true,
+  showThoughts: true,
+  autoMemory: true,
+  vision: false,
+  readReceipts: true,
+  haptics: true,
+  groupMaxResponders: 2,
+  theme: 'lavender',
+  bubbleStyle: 'solid',
+  bubbleRadius: 24,
+  fontSize: 15,
+  bgImage: '',
+  bgBlur: 0,
+  bgDim: 0.15,
+  listenTogether: false,
+  lastDiaryAt: 0,
+  anniversary: 0,
+  nudgeText: '拍了拍',
+  avatarEveryBubble: true,
+  moodLine: 'Grey mood',
+  notifyInBackground: true,
+  sense: true,
+  ttsRate: 1,
+};
+
+interface SettingsStore extends Settings {
+  loaded: boolean;
+  load: () => Promise<void>;
+  set: (patch: Partial<Settings>) => void;
+  setProvider: (presetId: string, patch: Partial<ProviderSlot>) => void;
+  providerConfig: (modelOverride?: string) => ProviderConfig;
+  slot: (presetId?: string) => ProviderSlot;
+  replaceAll: (s: Partial<Settings>) => void;
+}
+
+let saveTimer: ReturnType<typeof setTimeout> | null = null;
+function persist(s: Settings) {
+  if (saveTimer) clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => {
+    const { ...plain } = s as any;
+    delete plain.loaded;
+    for (const k of Object.keys(plain)) if (typeof plain[k] === 'function') delete plain[k];
+    void kvSet('settings', plain);
+  }, 250);
+}
+
+export function pickSettings(s: SettingsStore): Settings {
+  const out: any = {};
+  for (const k of Object.keys(DEFAULT_SETTINGS)) out[k] = (s as any)[k];
+  return out;
+}
+
+export const useSettings = create<SettingsStore>((set, get) => ({
+  ...DEFAULT_SETTINGS,
+  loaded: false,
+  load: async () => {
+    const saved = await kvGet<Partial<Settings>>('settings', {});
+    set({ ...DEFAULT_SETTINGS, ...saved, loaded: true });
+  },
+  set: (patch) => {
+    set(patch);
+    persist(pickSettings(get()));
+  },
+  replaceAll: (s) => {
+    set({ ...DEFAULT_SETTINGS, ...s });
+    persist(pickSettings(get()));
+  },
+  slot: (presetId) => {
+    const id = presetId ?? get().activePreset;
+    const p = getPreset(id);
+    const saved = get().providers[id];
+    return {
+      apiKey: saved?.apiKey ?? '',
+      baseUrl: saved?.baseUrl || p.baseUrl,
+      model: saved?.model || p.models[0] || '',
+    };
+  },
+  setProvider: (presetId, patch) => {
+    const cur = get().slot(presetId);
+    const providers = { ...get().providers, [presetId]: { ...cur, ...patch } };
+    set({ providers });
+    persist(pickSettings(get()));
+  },
+  providerConfig: (modelOverride) => {
+    const s = get();
+    const p = getPreset(s.activePreset);
+    const slot = s.slot();
+    return {
+      presetId: p.id,
+      kind: p.kind,
+      baseUrl: slot.baseUrl,
+      apiKey: slot.apiKey,
+      model: modelOverride?.trim() || slot.model,
+      temperature: s.temperature,
+      maxTokens: s.maxTokens,
+    };
+  },
+}));
