@@ -1,7 +1,7 @@
 import { motion } from 'framer-motion';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
-import { useSettings, type BubbleStyle } from '../store/settings';
+import { useSettings, type BubbleStyle, type GlassMode } from '../store/settings';
 import { useUI, toast } from '../store/ui';
 import { PRESETS, getPreset, createProvider, testConnection, toChineseError } from '../providers';
 import { THEMES, switchTheme } from '../themes/themes';
@@ -334,7 +334,7 @@ export function SettingsAppearance() {
             <motion.button
               key={t.id}
               className={`theme-swatch ${s.theme === t.id ? 'on' : ''}`}
-              style={{ background: t.preview.bg, color: t.dark ? '#eee' : '#444' }}
+              style={{ background: t.photo ? `${t.veil ?? ''}${t.veil ? ', ' : ''}url(${t.photo}) center / cover, ${t.preview.bg}` : t.preview.bg, color: t.dark ? '#eee' : '#444' }}
               whileTap={{ scale: 0.94 }}
               onClick={() => switchTheme(t.id, () => flushSync(() => s.set({ theme: t.id })))}
             >
@@ -366,6 +366,23 @@ export function SettingsAppearance() {
             ).map(([k, l]) => (
               <button key={k} className={s.bubbleStyle === k ? 'on' : ''} onClick={() => s.set({ bubbleStyle: k })}>
                 {s.bubbleStyle === k && <motion.i layoutId="seg-bs" className="seg-pill" />}
+                <span>{l}</span>
+              </button>
+            ))}
+          </div>
+        </Row>
+        <Row label="玻璃质感" sub="自动：按设备性能选择；轻量：气泡不做实时模糊，长聊天更省电">
+          <div className="seg">
+            {(
+              [
+                ['auto', '自动'],
+                ['full', '全玻璃'],
+                ['lite', '轻量'],
+                ['off', '关闭'],
+              ] as [GlassMode, string][]
+            ).map(([k, l]) => (
+              <button key={k} className={s.glass === k ? 'on' : ''} onClick={() => s.set({ glass: k })}>
+                {s.glass === k && <motion.i layoutId="seg-gl" className="seg-pill" />}
                 <span>{l}</span>
               </button>
             ))}

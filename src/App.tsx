@@ -2,7 +2,7 @@ import { AnimatePresence, motion, useDragControls } from 'framer-motion';
 import { useEffect, useState } from 'react';
 import { useUI, type Route, type Tab } from './store/ui';
 import { useChat } from './store/chat';
-import { useSettings } from './store/settings';
+import { resolveGlass, useSettings } from './store/settings';
 import { usePlayer } from './music/player';
 import { ChatList } from './pages/ChatList';
 import { Contacts } from './pages/Contacts';
@@ -201,6 +201,17 @@ function Background() {
   const bgImage = useSettings((s) => s.bgImage);
   const bgBlur = useSettings((s) => s.bgBlur);
   const bgDim = useSettings((s) => s.bgDim);
+  // 自定义照片同时提供给叠层页面（聊天/设置等）作底，保证玻璃下面始终是同一张照片
+  useEffect(() => {
+    const root = document.documentElement.style;
+    if (bgImage) {
+      root.setProperty('--user-photo', `url("${bgImage}")`);
+      root.setProperty('--user-blur', `${bgBlur}px`);
+      root.setProperty('--user-dim', String(bgDim));
+    } else {
+      root.removeProperty('--user-photo');
+    }
+  }, [bgImage, bgBlur, bgDim]);
   return (
     <>
       <div className="bg-layer" />
@@ -215,6 +226,7 @@ export default function App() {
   const wide = useWide();
   const stack = useUI((s) => s.stack);
   const bubbleStyle = useSettings((s) => s.bubbleStyle);
+  const glassMode = useSettings((s) => s.glass);
   const fontSize = useSettings((s) => s.fontSize);
   const bubbleRadius = useSettings((s) => s.bubbleRadius);
   const hasBg = useSettings((s) => !!s.bgImage);
@@ -223,8 +235,11 @@ export default function App() {
   useEffect(() => {
     const root = document.documentElement;
     root.dataset.bubble = bubbleStyle;
+    const nav = navigator as Navigator & { deviceMemory?: number };
+    const backdrop = typeof CSS !== 'undefined' && !!CSS.supports && (CSS.supports('backdrop-filter', 'blur(1px)') || CSS.supports('-webkit-backdrop-filter', 'blur(1px)'));
+    root.dataset.glass = resolveGlass(glassMode, { cores: nav.hardwareConcurrency, memory: nav.deviceMemory, backdrop });
     root.style.setProperty('--fs', `${fontSize}px`);
-  }, [bubbleStyle, fontSize]);
+  }, [bubbleStyle, fontSize, glassMode]);
   useEffect(() => {
     // 主题自带圆角时（如银缎/经典）不覆盖
     const theme = document.documentElement.dataset.theme;

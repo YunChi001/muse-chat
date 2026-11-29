@@ -5,6 +5,7 @@ import { App as CapApp } from '@capacitor/app';
 import { Keyboard } from '@capacitor/keyboard';
 import { LocalNotifications } from '@capacitor/local-notifications';
 import './index.css';
+import './glass.css';
 import App from './App';
 import { seedIfEmpty } from './db';
 import { useSettings } from './store/settings';
@@ -31,8 +32,11 @@ async function boot() {
     if (open) useUI.setState(open === 'chat' ? { stack: [{ name: 'chat', params: { convId: 'c_muse' }, key: 'demo-chat' }] } : { stack: [{ name: open as any, params: { characterId: 'muse' }, key: 'demo-' + open }] });
     const tab = q.get('tab');
     if (tab) useUI.setState({ tab: tab as any });
-    // 仅演示模式：供截图/冒烟脚本驱动路由
+    const glass = q.get('glass');
+    if (glass) useSettings.getState().set({ glass: glass as any });
+    // 仅演示模式：供截图/冒烟脚本驱动路由与设置
     (window as any).__museUI = useUI;
+    (window as any).__museSettings = useSettings;
   }
 
   ReactDOM.createRoot(document.getElementById('root')!).render(

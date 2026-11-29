@@ -7,7 +7,7 @@
 [![Release](https://img.shields.io/github/v/release/YunChi001/muse-chat)](https://github.com/YunChi001/muse-chat/releases/latest)
 ![License](https://img.shields.io/badge/license-MIT-blue)
 
-**下载安装：** 到 [Releases](https://github.com/YunChi001/muse-chat/releases/latest) 下载 `MuseChat-v1.0.0.apk`，在手机上打开安装（需允许“安装未知来源应用”）。支持 Android 7.0+，手机与平板通用。
+**下载安装：** 到 [Releases](https://github.com/YunChi001/muse-chat/releases/latest) 下载 `MuseChat-v1.1.0.apk`，在手机上打开安装（需允许“安装未知来源应用”）。支持 Android 7.0+，手机与平板通用。
 
 ---
 
@@ -21,9 +21,13 @@
 |---|---|---|---|
 | ![](docs/screenshots/06-pixel-island.png) | ![](docs/screenshots/07-memory-galaxy.png) | ![](docs/screenshots/08-themes.png) | ![](docs/screenshots/11-chat-night.png) |
 
-| 我 · Anniversary | Journey 日程 | Music Deck（夜色） |
-|---|---|---|
-| ![](docs/screenshots/09-myself.png) | ![](docs/screenshots/10-journey.png) | ![](docs/screenshots/05-music-deck-night.png) |
+| 我 · Anniversary | Journey 日程 | Music Deck（夜色） | 自定义照片背景 |
+|---|---|---|---|
+| ![](docs/screenshots/09-myself.png) | ![](docs/screenshots/10-journey.png) | ![](docs/screenshots/05-music-deck-night.png) | ![](docs/screenshots/14-custom-photo.png) |
+
+v1.1 玻璃材质与参考对照（左参考 / 右 Muse）：
+
+![](docs/screenshots/15-glass-vs-reference.png)
 
 平板双栏：
 
@@ -33,6 +37,13 @@
 ---
 
 ## 功能
+
+### 🫧 玻璃材质（v1.1）
+- 全局磨砂玻璃：气泡、思考胶囊/卡片、头部按钮与胶囊、置顶音乐卡、输入栏、迷你播放器、Music Deck、Disc、设置卡片、联系人、弹层，全部是半透明 + 背景模糊 + 饱和。
+- **边缘光**：1px 渐变描边，上缘与左缘最亮、向下向右衰减，外加柔光与柔和投影；浅色主题为奶白玻璃 + 近白边缘，深色主题为烟熏玻璃 + 浅色细描边（亮度按参考截图实测校准）。
+- 用户气泡为主题色玻璃（鼠尾草/薄荷/薰衣草…），AI 气泡为奶白或烟灰玻璃；大卡片带一抹“液态玻璃”镜面高光与细颗粒。
+- 每个主题配一张柔和的照片拼贴背景，让玻璃真正透出东西；自定义照片背景下玻璃最出效果。
+- 外观 → 玻璃质感：自动 / 全玻璃 / 轻量 / 关闭。自动档在 4 核及以下或 3GB 内存及以下的设备、或不支持 backdrop-filter 的 WebView 上用“轻量”（气泡不做实时模糊），长聊天保持流畅。
 
 ### 💬 像真人一样聊天
 - **多气泡短句**：回复边生成边按行切成多个气泡，按长度模拟打字时间；第一条立刻送达。

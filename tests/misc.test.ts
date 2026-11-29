@@ -110,3 +110,43 @@ describe('prompt', () => {
     ]);
   });
 });
+
+/* ---------- v1.1 玻璃材质 ---------- */
+import { migrateSettings, resolveGlass } from '../src/store/settings';
+import { THEMES, applyTheme } from '../src/themes/themes';
+
+describe('glass material', () => {
+  it('migrates v1.0 solid bubbles to glass once', () => {
+    expect(migrateSettings({ bubbleStyle: 'solid' }).bubbleStyle).toBe('glass');
+    expect(migrateSettings({}).bubbleStyle).toBe('glass');
+    expect(migrateSettings({ bubbleStyle: 'outline' }).bubbleStyle).toBe('outline');
+    // 迁移过之后用户再选“实心”要保留
+    expect(migrateSettings({ bubbleStyle: 'solid', settingsRev: 2 }).bubbleStyle).toBe('solid');
+  });
+
+  it('auto glass picks lite on weak devices or without backdrop-filter', () => {
+    expect(resolveGlass('auto', { cores: 8, memory: 8, backdrop: true })).toBe('full');
+    expect(resolveGlass('auto', { cores: 4, memory: 8, backdrop: true })).toBe('lite');
+    expect(resolveGlass('auto', { cores: 8, memory: 2, backdrop: true })).toBe('lite');
+    expect(resolveGlass('auto', { cores: 8, backdrop: false })).toBe('lite');
+    expect(resolveGlass('off', { cores: 8 })).toBe('off');
+    expect(resolveGlass('full', { cores: 2 })).toBe('full');
+  });
+
+  it('every theme defines the full glass variable set', () => {
+    const need = ['--g-blur', '--g-blur-sm', '--g-sat', '--g-fill', '--g-ai', '--g-me', '--g-strong', '--g-rim-hi', '--g-rim-mid', '--g-rim-lo', '--g-rim-left', '--g-inner', '--g-glow', '--g-shadow', '--g-sheen', '--g-grain', '--g-lite-ai', '--g-lite-me'];
+    for (const t of THEMES) {
+      applyTheme(t.id);
+      const st = document.documentElement.style;
+      for (const k of need) expect(st.getPropertyValue(k), `${t.id} ${k}`).not.toBe('');
+      expect(st.getPropertyValue('--scene')).not.toBe('');
+      if (t.photo) expect(st.getPropertyValue('--scene')).toContain(t.photo);
+      expect(document.documentElement.dataset.photo).toBe(String(!!t.photo));
+    }
+    // 深色主题的边缘光比浅色弱（参考 93173/93174 实测），浅色顶部边缘接近纯白
+    applyTheme('night');
+    expect(document.documentElement.style.getPropertyValue('--g-rim-hi')).toContain('.44');
+    applyTheme('lavender');
+    expect(document.documentElement.style.getPropertyValue('--g-rim-hi')).toContain('255,255,255,1');
+  });
+});

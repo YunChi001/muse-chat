@@ -4,6 +4,8 @@ import { getPreset, type ProviderConfig } from '../providers';
 import type { InterruptMode } from '../engine/queue';
 
 export type BubbleStyle = 'solid' | 'glass' | 'outline' | 'notail';
+/** 玻璃材质档位：auto 按设备性能在 full / lite 间选择 */
+export type GlassMode = 'auto' | 'full' | 'lite' | 'off';
 
 export interface ProviderSlot {
   apiKey: string;
@@ -38,6 +40,9 @@ export interface Settings {
 
   theme: string;
   bubbleStyle: BubbleStyle;
+  glass: GlassMode;
+  /** 设置结构版本，用于一次性迁移 */
+  settingsRev: number;
   bubbleRadius: number;
   fontSize: number;
   bgImage: string;
@@ -80,7 +85,9 @@ export const DEFAULT_SETTINGS: Settings = {
   haptics: true,
   groupMaxResponders: 2,
   theme: 'lavender',
-  bubbleStyle: 'solid',
+  bubbleStyle: 'glass',
+  glass: 'auto',
+  settingsRev: 2,
   bubbleRadius: 24,
   fontSize: 15,
   bgImage: '',
@@ -118,6 +125,24 @@ function persist(s: Settings) {
   }, 250);
 }
 
+/** v1.0 → v1.1：旧默认“实心气泡”迁移为玻璃气泡（v1.1 全局玻璃材质） */
+export function migrateSettings(saved: Partial<Settings>): Partial<Settings> {
+  const out = { ...saved };
+  if ((out.settingsRev ?? 1) < 2) {
+    if (!out.bubbleStyle || out.bubbleStyle === 'solid') out.bubbleStyle = 'glass';
+    out.settingsRev = 2;
+  }
+  return out;
+}
+
+/** auto 档：低内存 / 少核设备、或不支持 backdrop-filter 时用轻量玻璃 */
+export function resolveGlass(mode: GlassMode, env: { cores?: number; memory?: number; backdrop?: boolean } = {}): 'full' | 'lite' | 'off' {
+  if (mode !== 'auto') return mode;
+  if (env.backdrop === false) return 'lite';
+  if ((env.memory && env.memory <= 3) || (env.cores && env.cores <= 4)) return 'lite';
+  return 'full';
+}
+
 export function pickSettings(s: SettingsStore): Settings {
   const out: any = {};
   for (const k of Object.keys(DEFAULT_SETTINGS)) out[k] = (s as any)[k];
@@ -129,14 +154,14 @@ export const useSettings = create<SettingsStore>((set, get) => ({
   loaded: false,
   load: async () => {
     const saved = await kvGet<Partial<Settings>>('settings', {});
-    set({ ...DEFAULT_SETTINGS, ...saved, loaded: true });
+    set({ ...DEFAULT_SETTINGS, ...migrateSettings(saved), loaded: true });
   },
   set: (patch) => {
     set(patch);
     persist(pickSettings(get()));
   },
   replaceAll: (s) => {
-    set({ ...DEFAULT_SETTINGS, ...s });
+    set({ ...DEFAULT_SETTINGS, ...migrateSettings(s) });
     persist(pickSettings(get()));
   },
   slot: (presetId) => {

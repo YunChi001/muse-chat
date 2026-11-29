@@ -1,7 +1,7 @@
 {
   "name": "muse-chat",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "星瞳 Muse — human-like AI companion chat app",
   "type": "module",
   "license": "MIT",

@@ -1,0 +1,182 @@
+/* =====================================================================
+ * Glass material system (v1.1) —— 参考 93173–93181 / 93192 截图
+ *
+ * 每个表面 = 半透明着色层（--fill）+ backdrop 模糊/饱和 + 斜向光泽(sheen)
+ *          + 细颗粒(grain) + 内发光 + 外柔光 + 柔和投影
+ *          + ::after 边缘光（1px 渐变描边，上缘与左缘最亮，向下/向右衰减）
+ *
+ * 主题变量（themes.ts 写入）：
+ *   --g-blur --g-sat            模糊半径 / 饱和度
+ *   --g-fill --g-ai --g-me      面板 / AI 气泡（奶白或烟灰玻璃）/ 用户气泡（主题色玻璃）
+ *   --g-strong                  弹层（sheet / dialog / drawer）
+ *   --g-rim-hi --g-rim-mid --g-rim-lo --g-rim-left   边缘光亮度曲线
+ *   --g-inner --g-glow --g-shadow --g-sheen --g-grain
+ *   --g-solid-ai --g-solid-me --g-solid-fill         不支持 backdrop-filter / 轻量模式的回退色
+ *
+ * 档位：html[data-glass=full|lite|off]
+ *   full  全部表面实时模糊
+ *   lite  气泡/列表项不做实时模糊（只保留头部、输入栏、卡片、弹层），长列表在低端 WebView 上保持流畅
+ *   off   回到不透明实心
+ * ===================================================================== */
+
+/* ---------- 场景层：主题照片拼贴 + 洗白面纱，玻璃要有东西可透 ---------- */
+.bg-layer { background: var(--scene, var(--bg)); }
+.layer.stacked > .layer-bg::before { background: var(--scene, var(--bg)); }
+.np-sheet::before { background: var(--scene, var(--bg)); }
+.drawer::before { background: var(--scene, var(--bg)); }
+.call::before { background: var(--scene, var(--bg)); }
+html[data-photo=true] .bg-decor, html[data-photo=true] .layer.stacked > .layer-bg::after { opacity: var(--decor-over-photo, 0); }
+
+/* ---------- 基础玻璃 ---------- */
+html:not([data-glass=off]):not(#_) :where(
+  .circle-btn, .pill-group, .np-card, .music-card, .input-pill, .plus-btn, .card, .list-item, .tabbar, .search-bar,
+  .seg, .chip, .btn, .reply-bar, .sys-msg span, .load-more, .deck-chip, .deck-mini .pill, .deck-mini .pp,
+  .carousel .cc, .vctrl button, .round-btn, .track-item.cur, .tray button .ico, .kaomoji-grid button, .sticker-grid button,
+  .input, .select, .textarea, .mini-player, .mini-player .pp, .thought-pill, .thought-card,
+  .bubble.ai, .bubble.me, .bubble.img, .call .state, .toast, .banner, .disc-stage, .sheet, .dialog, .drawer,
+  .home-menu .ic, .tabbar .tab-pill, .seg button .seg-pill, .together .cable svg, .send-btn, .fab, .btn.primary
+) {
+  --fill: var(--g-fill);
+  background: var(--g-sheen), var(--g-grain), var(--fill);
+  -webkit-backdrop-filter: blur(var(--g-blur)) saturate(var(--g-sat));
+  backdrop-filter: blur(var(--g-blur)) saturate(var(--g-sat));
+  border: 0;
+  box-shadow: var(--g-inner), var(--g-glow), var(--g-shadow);
+}
+
+/* 边缘光 —— 1px 渐变描边（mask 挖空内部），上、左最亮 */
+html:not([data-glass=off]):not(#_) :where(
+  .circle-btn, .pill-group, .np-card, .music-card, .input-pill, .plus-btn, .card, .list-item, .tabbar, .search-bar,
+  .seg, .chip, .btn, .reply-bar, .sys-msg span, .load-more, .deck-chip, .deck-mini .pill, .deck-mini .pp,
+  .carousel .cc, .vctrl button, .round-btn, .track-item.cur, .tray button .ico, .kaomoji-grid button, .sticker-grid button,
+  .input, .select, .textarea, .mini-player, .mini-player .pp, .thought-pill, .thought-card,
+  .bubble.ai, .bubble.me, .bubble.img, .call .state, .toast, .banner, .disc-stage, .sheet, .dialog, .drawer,
+  .home-menu .ic, .tabbar .tab-pill, .seg button .seg-pill, .send-btn, .fab, .btn.primary
+)::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: var(--g-rim-w, 1px);
+  pointer-events: none;
+  z-index: 2;
+  background:
+    linear-gradient(180deg, var(--g-rim-hi) 0%, var(--g-rim-mid) 26%, var(--g-rim-lo) 62%, var(--g-rim-bot, var(--g-rim-lo)) 100%),
+    linear-gradient(90deg, var(--g-rim-left) 0%, transparent 38%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+}
+
+/* 需要成为定位容器的（其余本身已是 absolute / fixed） */
+html:not([data-glass=off]):not(#_) :where(
+  .circle-btn, .pill-group, .music-card, .input-pill, .plus-btn, .card, .list-item, .search-bar, .seg, .chip, .btn,
+  .reply-bar, .sys-msg span, .load-more, .deck-chip, .deck-mini .pill, .deck-mini .pp, .vctrl button, .round-btn,
+  .track-item.cur, .tray button .ico, .kaomoji-grid button, .sticker-grid button, .input, .select, .textarea,
+  .mini-player .pp, .thought-pill, .thought-card, .call .state, .toast, .disc-stage, .home-menu .ic, .send-btn
+) { position: relative; }
+
+/* 大卡片：液态玻璃高光（左上角一抹弧形镜面反射） */
+html:not([data-glass=off]):not(#_) :where(.card, .np-card, .thought-card, .disc-stage, .sheet, .dialog, .carousel .cc, .banner) {
+  background: var(--g-specular), var(--g-sheen), var(--g-grain), var(--fill);
+}
+
+/* ---------- 各表面的着色 ---------- */
+html:not([data-glass=off]):not(#_) .bubble.ai { --fill: var(--g-ai); -webkit-backdrop-filter: blur(var(--g-blur-sm)) saturate(var(--g-sat)); backdrop-filter: blur(var(--g-blur-sm)) saturate(var(--g-sat)); box-shadow: var(--g-inner), var(--g-glow), var(--g-shadow-sm); }
+html:not([data-glass=off]):not(#_) .bubble.me { --fill: var(--g-me); color: var(--bubble-me-text); -webkit-backdrop-filter: blur(var(--g-blur-sm)) saturate(var(--g-sat)); backdrop-filter: blur(var(--g-blur-sm)) saturate(var(--g-sat)); box-shadow: var(--g-inner-me, var(--g-inner)), var(--g-glow), var(--g-shadow-sm); }
+html:not([data-glass=off]):not(#_) .bubble.img { --fill: var(--g-ai); }
+html:not([data-glass=off]):not(#_) :where(.thought-pill, .thought-card) { --fill: var(--g-thought); }
+html:not([data-glass=off]):not(#_) :where(.sheet, .dialog, .drawer, .toast, .banner) { --fill: var(--g-strong); --g-blur: var(--g-blur-lg); }
+html:not([data-glass=off]):not(#_) :where(.tabbar, .np-card, .mini-player, .deck-mini .pill, .input-pill) { --fill: var(--g-bar); }
+html:not([data-glass=off]):not(#_) :where(.tabbar .tab-pill, .seg button .seg-pill, .chip.on, .home-menu .ic) { --fill: var(--g-me); }
+html:not([data-glass=off]):not(#_) .chip.on { color: var(--bubble-me-text); }
+html:not([data-glass=off]):not(#_) .list-item.selected { outline: none; --fill: var(--g-me); }
+
+/* 主题色玻璃按钮（发送 / 主按钮 / 悬浮按钮）：彩色着色 + 同一套边缘光 */
+html:not([data-glass=off]):not(#_) :where(.send-btn, .fab, .btn.primary) {
+  --fill: var(--g-accent);
+  color: var(--accent-text);
+  box-shadow: var(--g-inner), 0 6px 18px color-mix(in srgb, var(--accent) 30%, transparent);
+}
+
+/* 嵌套在玻璃里的玻璃：不再二次实时模糊（性能 + 视觉都更干净） */
+html:not([data-glass=off]):not(#_) :where(.card, .sheet, .dialog, .drawer, .list-item, .mini-player, .tabbar, .seg, .deck-mini, .thought-card, .np-card, .banner, .disc-stage, .input-pill)
+  :is(.btn, .chip, .input, .select, .textarea, .seg, .pp, .round-btn, .ico, .tab-pill, .seg-pill, .circle-btn, button, .send-btn) {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+html:not([data-glass=off]):not(#_) :where(.tabbar .tab-pill, .seg button .seg-pill) { box-shadow: var(--g-inner); }
+
+/* 思考卡片里的胶囊头只是标题行 */
+html:not([data-glass=off]):not(#_) .thought-card .thought-pill { background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+html:not([data-glass=off]):not(#_) .thought-card .thought-pill::after { display: none; }
+
+/* 不是玻璃的气泡 */
+html .msg-row .bubble.sticker, html .msg-row .bubble.stk-img { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+html .msg-row :is(.bubble.sticker, .bubble.stk-img)::after { display: none !important; }
+
+/* 卷曲小尾巴：同色玻璃 + 自身模糊，并挖掉与气泡圆角重叠的部分，避免透明叠色 */
+html:not([data-glass=off]):not(#_) .bubble .tail {
+  /* 尾巴只有 14×16px，不单独做实时模糊（每条气泡少一个 backdrop 合成层），用稍高不透明度的同色补齐 */
+  color: var(--fill);
+  opacity: .92;
+  -webkit-mask: radial-gradient(circle var(--bubble-radius) at calc(5px + var(--bubble-radius)) calc(16px - var(--bubble-radius)), transparent calc(100% - .5px), #000 100%);
+  mask: radial-gradient(circle var(--bubble-radius) at calc(5px + var(--bubble-radius)) calc(16px - var(--bubble-radius)), transparent calc(100% - .5px), #000 100%);
+  filter: drop-shadow(-.5px -.5px 0 var(--g-rim-mid));
+}
+html:not([data-glass=off]):not(#_) .bubble.ai .tail { color: var(--g-ai-tail, var(--fill)); }
+html[data-glass=lite]:not(#_) .bubble.ai .tail { color: var(--fill); }
+
+/* 头部胶囊分隔线 */
+html:not([data-glass=off]):not(#_) .pill-group .sep { background: var(--g-rim-mid); opacity: .7; }
+
+/* 唱片页：玻璃相框舞台 */
+html:not([data-glass=off]):not(#_) .disc-stage { margin: 4px 2px 6px; border-radius: 34px; }
+
+/* 首页菜单分隔线保持点状但更轻 */
+html:not([data-glass=off]):not(#_) .home-menu button { border-bottom-color: var(--g-rim-lo); }
+html:not([data-glass=off]):not(#_) .pane-left { border-right-color: var(--g-rim-lo); }
+
+/* 描边气泡选项 */
+html[data-bubble=outline]:not([data-glass=off]):not(#_) .bubble.ai, html[data-bubble=outline]:not([data-glass=off]):not(#_) .bubble.me { background: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none; }
+html[data-bubble=outline]:not([data-glass=off]):not(#_) .bubble.me { color: var(--text); }
+/* 实心气泡选项：气泡改回不透明，其余表面仍是玻璃 */
+html[data-bubble=solid]:not([data-glass=off]):not(#_) .bubble.ai { --fill: var(--g-solid-ai); -webkit-backdrop-filter: none; backdrop-filter: none; }
+html[data-bubble=solid]:not([data-glass=off]):not(#_) .bubble.me { --fill: var(--g-solid-me); -webkit-backdrop-filter: none; backdrop-filter: none; }
+
+/* ---------- 轻量档 / 不支持 backdrop-filter 的回退 ---------- */
+html[data-glass=lite]:not(#_) :where(.bubble.ai, .bubble.me, .bubble.img, .list-item, .thought-pill, .thought-card, .music-card, .track-item.cur, .deck-chip, .carousel .cc, .bubble .tail, .sys-msg span) {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+html[data-glass=lite]:not(#_) .bubble.ai, html[data-glass=lite]:not(#_) .bubble.img { --fill: var(--g-lite-ai); }
+html[data-glass=lite]:not(#_) .bubble.me { --fill: var(--g-lite-me); }
+html[data-glass=lite]:not(#_) :where(.list-item, .thought-pill, .thought-card, .music-card, .deck-chip, .carousel .cc) { --fill: var(--g-lite-fill); }
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  html:not([data-glass=off]):not(#_) .bubble.ai { --fill: var(--g-lite-ai); }
+  html:not([data-glass=off]):not(#_) .bubble.me { --fill: var(--g-lite-me); }
+  html:not([data-glass=off]):not(#_) :where(.card, .list-item, .thought-pill, .thought-card, .music-card, .deck-chip, .carousel .cc, .circle-btn, .pill-group, .np-card, .input-pill, .plus-btn, .tabbar, .round-btn, .vctrl button, .mini-player, .deck-mini .pill, .deck-mini .pp) { --fill: var(--g-lite-fill); }
+  html:not([data-glass=off]):not(#_) :where(.sheet, .dialog, .drawer, .toast, .banner) { --fill: var(--g-solid-fill); }
+}
+
+/* ---------- 长列表性能 ---------- */
+/* 屏幕外的消息行跳过布局/绘制（含其 backdrop 合成层）。
+ * content-visibility 自带 paint containment，会裁掉气泡的柔光/投影，
+ * 所以行内上下各留 12px 余量，再用负 margin 抵消（块级 margin 折叠后间距不变：18px / 连续 12px）。 */
+.msg-row { content-visibility: auto; contain-intrinsic-size: auto 88px; padding: 12px 0 18px; margin: -12px 0 0; }
+.msg-row.cont { margin-top: -18px; }
+.track-item { content-visibility: auto; contain-intrinsic-size: auto 66px; }
+
+/* 主题色板：照片缩略 + 玻璃小气泡 */
+.theme-swatch .mini-b { opacity: .82; box-shadow: inset 0 1px 0 rgba(255,255,255,.75), 0 2px 6px rgba(0,0,0,.08); }
+
+/* 自定义照片背景：照片细节多，玻璃更厚一点、模糊更大，保证文字可读 */
+.has-bg-image { --g-blur-sm: 18px; --g-blur: 24px; }
+html[data-dark=false] .has-bg-image { --g-thought: rgba(255,255,255,.58); --g-fill: rgba(255,255,255,.52); --g-ai: rgba(255,255,255,.70); --thought-text: #8e8a9e; }
+html[data-dark=true] .has-bg-image { --g-thought: rgba(20,20,22,.42); --g-fill: rgba(30,30,34,.40); --g-ai: rgba(40,40,44,.46); --g-me: rgba(70,70,74,.48); }
+/* 照片上直接落字（名字、时间、颜文字、标题）：加一圈柔光保证可读 */
+.has-bg-image :is(.chat-header .nm, .chat-header .md, .av-col .tm, .receipt, .time-sep, .bubble.sticker, .page-header h1, .page-header h2, .section-title, .deck-profile .nm, .deck-profile .mood, .np-head, .np-title, .lyrics p, .seek .times, .together + div) {
+  text-shadow: 0 0 2px var(--photo-halo), 0 0 10px var(--photo-halo), 0 0 18px var(--photo-halo);
+}
+html[data-dark=false] .has-bg-image { --photo-halo: rgba(255,255,255,.9); }
+html[data-dark=true] .has-bg-image { --photo-halo: rgba(0,0,0,.75); }

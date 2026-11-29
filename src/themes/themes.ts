@@ -11,6 +11,12 @@ export interface Theme {
   preview: { bg: string; ai: string; me: string };
   vars: Record<string, string>;
   decor?: string;
+  /** 场景照片（public/bg/*.webp），玻璃后面要有内容才读得出是玻璃 */
+  photo?: string;
+  /** 照片上的洗白/压暗面纱 */
+  veil?: string;
+  /** 玻璃材质覆盖项（见 src/glass.css 顶部注释） */
+  glass?: Record<string, string>;
 }
 
 const svg = (s: string) => `url("data:image/svg+xml;utf8,${encodeURIComponent(s)}")`;
@@ -51,6 +57,9 @@ export const THEMES: Theme[] = [
     id: 'lavender', name: '薰衣草奶', en: 'Lavender', dark: false,
     preview: { bg: '#f3f1f8', ai: '#ffffff', me: '#e3e1ef' },
     decor: sparkleDecor('#c9c3e0', 0.55),
+    photo: 'bg/lavender.webp',
+    veil: 'linear-gradient(180deg,rgba(243,241,248,.62) 0%,rgba(247,246,251,.50) 50%,rgba(252,251,253,.58) 100%)',
+    glass: { '--g-me': 'rgba(214,210,236,.58)', '--g-lite-me': 'rgba(226,223,240,.92)', '--g-accent': 'radial-gradient(circle at 30% 22%, rgba(214,206,240,.9), rgba(154,145,198,.82))' },
     vars: {
       '--bg': 'linear-gradient(180deg,#f2f0f8 0%,#f7f6fb 45%,#fcfbfd 100%)', '--bg-solid': '#f4f2f8',
       '--surface': 'rgba(255,255,255,0.72)', '--surface-strong': '#ffffff', '--border': 'rgba(120,110,160,0.10)',
@@ -64,6 +73,9 @@ export const THEMES: Theme[] = [
     id: 'clover', name: '鼠尾草', en: 'Clover', dark: false,
     preview: { bg: '#fbfcf8', ai: '#ffffff', me: '#dde6cf' },
     decor: cloverDecor,
+    photo: 'bg/clover.webp',
+    veil: 'linear-gradient(180deg,rgba(251,252,249,.60) 0%,rgba(247,249,243,.48) 50%,rgba(250,251,247,.58) 100%)',
+    glass: { '--g-me': 'rgba(206,222,186,.60)', '--g-lite-me': 'rgba(221,230,207,.94)', '--g-accent': 'radial-gradient(circle at 30% 22%, rgba(214,228,198,.92), rgba(151,176,135,.85))' },
     vars: {
       '--bg': 'linear-gradient(180deg,#fbfcf9 0%,#f7f9f3 100%)', '--bg-solid': '#f9faf6',
       '--surface': 'rgba(255,255,255,0.75)', '--surface-strong': '#ffffff', '--border': 'rgba(120,140,110,0.12)',
@@ -77,6 +89,9 @@ export const THEMES: Theme[] = [
     id: 'peach', name: '蜜桃粉', en: 'Peach', dark: false,
     preview: { bg: '#fdf6f7', ai: '#ffffff', me: '#f6d9df' },
     decor: heartDecor,
+    photo: 'bg/peach.webp',
+    veil: 'linear-gradient(180deg,rgba(253,245,247,.58) 0%,rgba(255,250,251,.46) 50%,rgba(253,246,248,.56) 100%)',
+    glass: { '--g-me': 'rgba(246,205,214,.60)', '--g-lite-me': 'rgba(246,217,223,.94)', '--g-accent': 'radial-gradient(circle at 30% 22%, rgba(250,214,222,.92), rgba(233,161,179,.85))' },
     vars: {
       '--bg': 'linear-gradient(180deg,#fdf5f7 0%,#fffafb 100%)', '--bg-solid': '#fdf6f8',
       '--surface': 'rgba(255,255,255,0.75)', '--surface-strong': '#ffffff', '--border': 'rgba(200,120,140,0.12)',
@@ -90,6 +105,9 @@ export const THEMES: Theme[] = [
     id: 'night', name: '夜色', en: 'Night', dark: true,
     preview: { bg: '#121212', ai: '#262626', me: '#2e2e2e' },
     decor: starDecor,
+    photo: 'bg/night.webp',
+    veil: 'linear-gradient(180deg,rgba(8,8,8,.55) 0%,rgba(10,10,10,.30) 55%,rgba(8,8,8,.25) 100%)',
+    glass: { '--g-accent': 'radial-gradient(circle at 30% 22%, rgba(255,255,255,.34), rgba(255,255,255,.12))' },
     vars: {
       '--bg': 'radial-gradient(120% 70% at 50% 0%,#1c1c1e 0%,#111111 60%,#0b0b0b 100%)', '--bg-solid': '#121212',
       '--surface': 'rgba(30,30,32,0.72)', '--surface-strong': '#232325', '--border': 'rgba(255,255,255,0.16)',
@@ -102,6 +120,9 @@ export const THEMES: Theme[] = [
   {
     id: 'satin', name: '银缎', en: 'Satin', dark: false,
     preview: { bg: '#e8e8eb', ai: '#ffffff', me: '#f4f4f6' },
+    photo: 'bg/satin.webp',
+    veil: 'linear-gradient(180deg,rgba(242,242,244,.45),rgba(236,236,239,.30))',
+    glass: { '--g-me': 'rgba(250,250,252,.48)', '--g-ai': 'rgba(255,255,255,.62)', '--g-accent': 'radial-gradient(circle at 30% 22%, rgba(190,190,198,.92), rgba(109,109,117,.85))' },
     vars: {
       '--bg': 'linear-gradient(160deg,#f2f2f4 0%,#e3e3e7 40%,#f4f4f6 70%,#dcdce1 100%)', '--bg-solid': '#ececef',
       '--surface': 'rgba(255,255,255,0.6)', '--surface-strong': '#fbfbfc', '--border': 'rgba(0,0,0,0.08)',
@@ -115,6 +136,9 @@ export const THEMES: Theme[] = [
     id: 'scrapbook', name: '手账拼贴', en: 'Scrapbook', dark: false,
     preview: { bg: '#fbe9ee', ai: '#e3f1e0', me: '#fff6f8' },
     decor: heartDecor,
+    photo: 'bg/scrapbook.webp',
+    veil: 'linear-gradient(180deg,rgba(251,231,238,.62) 0%,rgba(253,241,244,.50) 50%,rgba(247,227,234,.58) 100%)',
+    glass: { '--g-ai': 'linear-gradient(135deg, rgba(212,236,206,.62), rgba(246,251,244,.50))', '--g-ai-tail': 'rgba(214,237,208,.62)', '--g-me': 'rgba(255,246,249,.58)', '--g-lite-ai': 'rgba(227,241,224,.94)', '--g-lite-me': 'rgba(255,247,249,.95)', '--g-accent': 'radial-gradient(circle at 30% 22%, rgba(248,196,214,.92), rgba(236,143,174,.85))' },
     vars: {
       '--bg': 'linear-gradient(170deg,#fbe7ee 0%,#fdf1f4 50%,#f7e3ea 100%)', '--bg-solid': '#fbeaf0',
       '--surface': 'rgba(255,255,255,0.7)', '--surface-strong': '#ffffff', '--border': 'rgba(220,150,170,0.18)',
@@ -128,6 +152,9 @@ export const THEMES: Theme[] = [
   {
     id: 'vampire', name: '血色报纸', en: 'Vampire', dark: true,
     preview: { bg: '#1a0d0f', ai: '#5a1d24', me: '#2a1a1c' },
+    photo: 'bg/vampire.webp',
+    veil: 'linear-gradient(180deg,rgba(13,6,7,.55) 0%,rgba(26,12,14,.32) 55%,rgba(13,6,7,.40) 100%)',
+    glass: { '--g-ai': 'rgba(120,24,36,.42)', '--g-me': 'rgba(52,26,30,.48)', '--g-fill': 'rgba(44,16,20,.40)', '--g-bar': 'rgba(36,12,16,.46)', '--g-thought': 'rgba(30,10,13,.36)', '--g-strong': 'rgba(28,9,12,.74)', '--g-rim-hi': 'rgba(255,190,190,.62)', '--g-rim-mid': 'rgba(255,170,170,.26)', '--g-rim-lo': 'rgba(255,150,150,.08)', '--g-rim-left': 'rgba(255,180,180,.30)', '--g-lite-ai': 'rgba(92,26,34,.92)', '--g-lite-me': 'rgba(46,24,27,.94)', '--g-lite-fill': 'rgba(36,14,18,.9)', '--g-accent': 'radial-gradient(circle at 30% 22%, rgba(240,120,132,.9), rgba(160,40,54,.85))' },
     vars: {
       '--bg': 'radial-gradient(100% 60% at 70% 20%,#3a1418 0%,#1a0c0e 55%,#0d0607 100%)', '--bg-solid': '#170a0c',
       '--surface': 'rgba(40,14,18,0.7)', '--surface-strong': '#2a1215', '--border': 'rgba(255,170,170,0.22)',
@@ -141,6 +168,9 @@ export const THEMES: Theme[] = [
     id: 'mint', name: '薄荷', en: 'Mint', dark: false,
     preview: { bg: '#eef8f4', ai: '#ffffff', me: '#cfeee2' },
     decor: sparkleDecor('#9fd8c2', 0.45),
+    photo: 'bg/mint.webp',
+    veil: 'linear-gradient(180deg,rgba(234,247,242,.52) 0%,rgba(246,251,249,.40) 50%,rgba(240,249,245,.5) 100%)',
+    glass: { '--g-me': 'rgba(190,232,214,.60)', '--g-lite-me': 'rgba(207,238,226,.94)', '--g-accent': 'radial-gradient(circle at 30% 22%, rgba(186,236,218,.92), rgba(95,195,161,.85))' },
     vars: {
       '--bg': 'linear-gradient(180deg,#eaf7f2 0%,#f6fbf9 100%)', '--bg-solid': '#eef8f4',
       '--surface': 'rgba(255,255,255,0.75)', '--surface-strong': '#ffffff', '--border': 'rgba(80,160,130,0.14)',
@@ -154,6 +184,9 @@ export const THEMES: Theme[] = [
     id: 'ocean', name: '深海', en: 'Ocean', dark: true,
     preview: { bg: '#0b2a40', ai: '#13405c', me: '#1f6f8f' },
     decor: starDecor,
+    photo: 'bg/ocean.webp',
+    veil: 'linear-gradient(180deg,rgba(4,26,42,.25) 0%,rgba(6,30,48,.20) 50%,rgba(4,22,36,.35) 100%)',
+    glass: { '--g-ai': 'rgba(160,220,255,.12)', '--g-me': 'rgba(40,140,180,.42)', '--g-fill': 'rgba(20,70,100,.26)', '--g-bar': 'rgba(10,50,76,.36)', '--g-thought': 'rgba(10,46,70,.26)', '--g-strong': 'rgba(6,36,58,.74)', '--g-rim-hi': 'rgba(200,240,255,.62)', '--g-rim-mid': 'rgba(170,225,255,.24)', '--g-rim-lo': 'rgba(160,220,255,.08)', '--g-rim-left': 'rgba(190,235,255,.30)', '--g-lite-ai': 'rgba(26,72,100,.92)', '--g-lite-me': 'rgba(31,111,143,.94)', '--g-lite-fill': 'rgba(12,52,78,.9)', '--g-accent': 'radial-gradient(circle at 30% 22%, rgba(140,236,250,.85), rgba(40,170,200,.8))' },
     vars: {
       '--bg': 'linear-gradient(175deg,#06243a 0%,#0b3a5a 60%,#0a4c60 100%)', '--bg-solid': '#0a2e46',
       '--surface': 'rgba(10,40,60,0.6)', '--surface-strong': '#0f3a55', '--border': 'rgba(160,220,255,0.16)',
@@ -166,6 +199,7 @@ export const THEMES: Theme[] = [
   {
     id: 'pixel', name: '像素复古', en: 'Pixel', dark: true,
     preview: { bg: '#2b2340', ai: '#fef6e4', me: '#f4d35e' },
+    glass: { '--g-blur': '3px', '--g-blur-sm': '2px', '--g-blur-lg': '4px', '--g-ai': 'rgba(254,246,228,.84)', '--g-me': 'rgba(244,211,94,.86)', '--g-fill': 'rgba(58,48,88,.72)', '--g-bar': 'rgba(58,48,88,.8)', '--g-thought': 'rgba(58,48,88,.6)', '--g-strong': 'rgba(43,35,64,.92)', '--g-rim-w': '2px', '--g-rim-hi': 'rgba(255,255,255,.75)', '--g-rim-mid': 'rgba(255,255,255,.75)', '--g-rim-lo': 'rgba(0,0,0,.35)', '--g-rim-bot': 'rgba(0,0,0,.45)', '--g-rim-left': 'rgba(255,255,255,.5)', '--g-sheen': 'linear-gradient(transparent, transparent)', '--g-specular': 'linear-gradient(transparent, transparent)', '--g-inner': '0 0 0 0 transparent', '--g-glow': '0 0 0 0 transparent', '--g-shadow': '4px 4px 0 rgba(0,0,0,.45)', '--g-shadow-sm': '3px 3px 0 rgba(0,0,0,.45)', '--g-lite-ai': '#fef6e4', '--g-lite-me': '#f4d35e', '--g-lite-fill': '#3a3058', '--g-accent': 'linear-gradient(#f4d35e, #ee964b)' },
     vars: {
       '--bg': 'repeating-linear-gradient(0deg,#2b2340 0 4px,#2f2746 4px 8px)', '--bg-solid': '#2b2340',
       '--surface': '#3a3058', '--surface-strong': '#3a3058', '--border': '#f4d35e',
@@ -179,6 +213,7 @@ export const THEMES: Theme[] = [
   {
     id: 'paper', name: '纸笺', en: 'Paper', dark: false,
     preview: { bg: '#f4ecdc', ai: '#fffaf0', me: '#e9d8b8' },
+    glass: { '--g-ai': 'rgba(255,250,240,.58)', '--g-me': 'rgba(233,216,184,.62)', '--g-fill': 'rgba(255,252,245,.50)', '--g-bar': 'rgba(255,250,240,.60)', '--g-thought': 'rgba(255,250,240,.40)', '--g-strong': 'rgba(255,250,240,.82)', '--g-rim-hi': 'rgba(255,255,250,.95)', '--g-rim-mid': 'rgba(255,250,240,.55)', '--g-rim-lo': 'rgba(160,130,90,.14)', '--g-shadow': '0 6px 20px rgba(120,90,50,.12)', '--g-shadow-sm': '0 3px 12px rgba(120,90,50,.10)', '--g-lite-ai': 'rgba(255,250,240,.95)', '--g-lite-me': 'rgba(233,216,184,.95)', '--g-lite-fill': 'rgba(255,250,240,.92)', '--g-accent': 'radial-gradient(circle at 30% 22%, rgba(226,160,110,.92), rgba(196,115,63,.86))' },
     vars: {
       '--bg': 'radial-gradient(circle at 20% 10%,#fbf7ee 0%,#f3ebdb 60%,#ede2cc 100%)', '--bg-solid': '#f4ecdc',
       '--surface': 'rgba(255,252,245,0.85)', '--surface-strong': '#fffaf0', '--border': '#e2d5bb',
@@ -192,6 +227,7 @@ export const THEMES: Theme[] = [
   {
     id: 'classic', name: '经典绿', en: 'Classic', dark: false,
     preview: { bg: '#ededed', ai: '#ffffff', me: '#95ec69' },
+    glass: { '--g-ai': 'rgba(255,255,255,.72)', '--g-me': 'rgba(149,236,105,.78)', '--g-fill': 'rgba(255,255,255,.58)', '--g-bar': 'rgba(247,247,247,.72)', '--g-thought': 'rgba(255,255,255,.5)', '--g-strong': 'rgba(255,255,255,.86)', '--g-glow': '0 0 0 0 transparent', '--g-shadow': '0 2px 10px rgba(0,0,0,.06)', '--g-shadow-sm': '0 1px 6px rgba(0,0,0,.05)', '--g-lite-ai': '#ffffff', '--g-lite-me': '#95ec69', '--g-lite-fill': 'rgba(255,255,255,.95)', '--g-accent': 'radial-gradient(circle at 30% 22%, rgba(80,220,140,.95), rgba(7,193,96,.9))' },
     vars: {
       '--bg': '#ededed', '--bg-solid': '#ededed',
       '--surface': 'rgba(247,247,247,0.9)', '--surface-strong': '#ffffff', '--border': 'rgba(0,0,0,0.07)',
@@ -213,6 +249,41 @@ const BASE: Record<string, string> = {
   '--radius-scale': '1',
 };
 
+const noise = (rgb: string, a: number) =>
+  svg(`<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160"><filter id="n"><feTurbulence type="fractalNoise" baseFrequency=".85" numOctaves="2" stitchTiles="stitch"/><feColorMatrix values="0 0 0 0 ${rgb} 0 0 0 0 ${rgb} 0 0 0 0 ${rgb} 0 0 0 ${a} 0"/></filter><rect width="160" height="160" filter="url(#n)"/></svg>`);
+
+/** 浅色主题的玻璃：奶白磨砂、白色边缘光（上缘近乎纯白，向下衰减到 ~18%）、白色外柔光 */
+const GLASS_LIGHT: Record<string, string> = {
+  '--g-blur': '20px', '--g-blur-sm': '12px', '--g-blur-lg': '28px', '--g-sat': '180%',
+  '--g-fill': 'rgba(255,255,255,.46)', '--g-ai': 'rgba(255,255,255,.66)', '--g-me': 'rgba(230,228,240,.62)',
+  '--g-bar': 'rgba(255,255,255,.56)', '--g-thought': 'rgba(255,255,255,.40)', '--g-strong': 'rgba(255,255,255,.72)',
+  '--g-rim-w': '1px', '--g-rim-hi': 'rgba(255,255,255,1)', '--g-rim-mid': 'rgba(255,255,255,.62)', '--g-rim-lo': 'rgba(255,255,255,.22)', '--g-rim-bot': 'rgba(255,255,255,.34)', '--g-rim-left': 'rgba(255,255,255,.55)',
+  '--g-inner': 'inset 0 1px 1px rgba(255,255,255,.55), inset 0 0 14px rgba(255,255,255,.32)',
+  '--g-glow': '0 0 0 .5px rgba(255,255,255,.7), 0 0 16px rgba(70,60,110,.07)',
+  '--g-shadow': '0 10px 28px rgba(70,60,100,.10)', '--g-shadow-sm': '0 5px 16px rgba(70,60,100,.07)',
+  '--g-sheen': 'linear-gradient(168deg, rgba(255,255,255,.42) 0%, rgba(255,255,255,.10) 34%, rgba(255,255,255,0) 58%, rgba(255,255,255,.06) 100%)',
+  '--g-specular': 'radial-gradient(120% 60% at 18% -10%, rgba(255,255,255,.55) 0%, rgba(255,255,255,0) 55%)',
+  '--g-grain': noise('0', 0.035),
+  '--g-accent': 'radial-gradient(circle at 30% 22%, var(--accent-2), var(--accent))',
+  '--g-lite-ai': 'rgba(255,255,255,.90)', '--g-lite-me': 'rgba(228,226,240,.94)', '--g-lite-fill': 'rgba(255,255,255,.86)',
+  '--g-solid-ai': 'var(--bubble-ai-solid)', '--g-solid-me': 'var(--bubble-me)', '--g-solid-fill': 'var(--surface-strong)',
+};
+/** 深色主题的玻璃：烟熏深色磨砂、浅色细边缘光（顶部 ~60% 白，向下衰减到 ~7%）、极淡白色外柔光 */
+const GLASS_DARK: Record<string, string> = {
+  ...GLASS_LIGHT,
+  '--g-sat': '140%',
+  '--g-fill': 'rgba(40,40,44,.34)', '--g-ai': 'rgba(58,58,62,.40)', '--g-me': 'rgba(78,78,82,.40)',
+  '--g-bar': 'rgba(24,24,26,.42)', '--g-thought': 'rgba(18,18,20,.30)', '--g-strong': 'rgba(22,22,24,.72)',
+  '--g-rim-hi': 'rgba(255,255,255,.44)', '--g-rim-mid': 'rgba(255,255,255,.27)', '--g-rim-lo': 'rgba(255,255,255,.16)', '--g-rim-bot': 'rgba(255,255,255,.22)', '--g-rim-left': 'rgba(255,255,255,.22)',
+  '--g-inner': 'inset 0 1px 0 rgba(255,255,255,.08), inset 0 0 18px rgba(255,255,255,.045)',
+  '--g-glow': '0 0 0 .5px rgba(255,255,255,.05), 0 0 14px rgba(255,255,255,.07)',
+  '--g-shadow': '0 14px 34px rgba(0,0,0,.50)', '--g-shadow-sm': '0 6px 18px rgba(0,0,0,.38)',
+  '--g-sheen': 'linear-gradient(168deg, rgba(255,255,255,.09) 0%, rgba(255,255,255,.02) 36%, rgba(255,255,255,0) 60%)',
+  '--g-specular': 'radial-gradient(120% 60% at 18% -10%, rgba(255,255,255,.10) 0%, rgba(255,255,255,0) 55%)',
+  '--g-grain': noise('1', 0.04),
+  '--g-lite-ai': 'rgba(44,44,48,.92)', '--g-lite-me': 'rgba(58,58,62,.94)', '--g-lite-fill': 'rgba(30,30,32,.9)',
+};
+
 export function getTheme(id: string): Theme {
   return THEMES.find((t) => t.id === id) ?? THEMES[0];
 }
@@ -220,10 +291,22 @@ export function getTheme(id: string): Theme {
 export function applyTheme(id: string) {
   const t = getTheme(id);
   const root = document.documentElement;
-  const vars: Record<string, string> = { ...BASE, '--bubble-ai-solid': t.vars['--bubble-ai'], ...t.vars, '--decor': t.decor ?? 'none' };
+  const scene = t.photo
+    ? `${t.veil ?? 'linear-gradient(transparent,transparent)'}, url("${new URL(t.photo, document.baseURI).href}") center / cover no-repeat, ${t.vars['--bg']}`
+    : t.vars['--bg'];
+  const vars: Record<string, string> = {
+    ...BASE,
+    '--bubble-ai-solid': t.vars['--bubble-ai'],
+    ...(t.dark ? GLASS_DARK : GLASS_LIGHT),
+    ...t.vars,
+    ...(t.glass ?? {}),
+    '--decor': t.decor ?? 'none',
+    '--scene': scene,
+  };
   for (const [k, v] of Object.entries(vars)) root.style.setProperty(k, v);
   root.dataset.theme = t.id;
   root.dataset.dark = String(t.dark);
+  root.dataset.photo = String(!!t.photo);
   root.style.colorScheme = t.dark ? 'dark' : 'light';
   document.querySelector('meta[name=theme-color]')?.setAttribute('content', t.vars['--bg-solid']);
 }
