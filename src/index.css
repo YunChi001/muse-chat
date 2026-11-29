@@ -108,7 +108,7 @@ html[data-theme=pixel] .avatar { border-radius: 4px; image-rendering: pixelated;
 .chat-header { flex: none; display: flex; align-items: center; gap: 10px; padding: calc(var(--sat) + 12px) 14px 10px; z-index: 6; }
 .chat-header .who { display: flex; align-items: center; gap: 12px; min-width: 0; flex: 1; }
 .chat-header .who .names { min-width: 0; display: flex; flex-direction: column; }
-.chat-header .who .nm { font-family: var(--serif); font-size: 25px; font-weight: 600; letter-spacing: 1.2px; line-height: 1.05; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chat-header .who .nm { font-family: var(--serif); font-size: 24px; font-weight: 600; letter-spacing: 1.2px; line-height: 1.05; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .chat-header .who .md { font-family: var(--serif); font-size: 13px; color: var(--muted); letter-spacing: .6px; margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex; align-items: center; gap: 5px; }
 .chat-header .who .md .live { width: 6px; height: 6px; border-radius: 50%; background: #7fd08f; flex: none; }
 .chat-header .who .md .typing-text { font-family: var(--font); font-size: 11px; color: var(--accent); letter-spacing: 1px; }
@@ -136,7 +136,7 @@ html[data-dark=true] .np-card { background: rgba(20,20,20,.55); border-color: rg
 
 /* ---------- 消息 ---------- */
 .msg-list { flex: 1; overflow-y: auto; overflow-x: hidden; padding: 8px 14px 18px; min-height: 0; overscroll-behavior: contain; }
-.msg-row { display: flex; gap: 10px; margin: 0 0 14px; align-items: flex-start; }
+.msg-row { display: flex; gap: 10px; margin: 0 0 18px; align-items: flex-start; }
 .msg-row.me { flex-direction: row-reverse; }
 .msg-row.cont { margin-top: -6px; }
 .av-col { width: 44px; flex: none; display: flex; flex-direction: column; align-items: center; gap: 5px; }
@@ -146,7 +146,7 @@ html[data-theme=scrapbook] .av-col .tm { color: #e48aa8; }
 .msg-col { display: flex; flex-direction: column; max-width: min(72%, 540px); min-width: 0; align-items: flex-start; }
 .msg-row.me .msg-col { align-items: flex-end; }
 .sender-name { font-size: 11px; color: var(--muted); margin: 0 0 4px 8px; letter-spacing: 1px; }
-.bubble { position: relative; padding: 11px 18px; font-size: var(--fs); line-height: 1.6; word-break: break-word; white-space: pre-wrap; border-radius: var(--bubble-radius); user-select: text; -webkit-user-select: text; max-width: 100%; letter-spacing: .06em; min-height: 44px; display: flex; align-items: center; }
+.bubble { position: relative; padding: 10px 17px; font-size: var(--fs); line-height: 1.6; word-break: break-word; white-space: pre-wrap; border-radius: var(--bubble-radius); user-select: text; -webkit-user-select: text; max-width: 100%; letter-spacing: .05em; min-height: 42px; display: flex; align-items: center; }
 .bubble.ai { background: var(--bubble-ai); color: var(--bubble-ai-text); box-shadow: var(--shadow); }
 .bubble.me { background: var(--bubble-me); color: var(--bubble-me-text); box-shadow: var(--shadow); }
 html[data-dark=true] .bubble.ai, html[data-dark=true] .bubble.me { box-shadow: none; border: 1px solid rgba(255,255,255,.08); }
@@ -184,7 +184,7 @@ html[data-bubble=outline] .bubble .tail { display: none; }
 
 /* 思考块（参考 93177 / 93181 / 93191） */
 .thought { max-width: 100%; }
-.thought-pill { display: inline-flex; align-items: center; gap: 2px; padding: 9px 18px; border-radius: 24px; background: var(--card); box-shadow: 0 4px 16px rgba(0,0,0,.05); border: 1px solid var(--border); color: var(--thought-text); font-size: 12.5px; letter-spacing: 2px; font-family: var(--serif); font-weight: 500; }
+.thought-pill { display: inline-flex; align-items: center; gap: 2px; padding: 8px 16px; border-radius: 24px; background: var(--card); box-shadow: 0 4px 16px rgba(0,0,0,.05); border: 1px solid var(--border); color: var(--thought-text); font-size: 12px; letter-spacing: 1.1px; font-family: var(--font); font-weight: 500; }
 html[data-dark=true] .thought-pill { background: transparent; border-color: rgba(255,255,255,.35); }
 .thought-pill .sp { color: var(--spark); font-family: var(--font); letter-spacing: 0; display: inline-flex; align-items: flex-start; margin-right: 6px; }
 .thought-pill .sp svg { width: 13px; height: 13px; }
@@ -194,7 +194,7 @@ html[data-dark=true] .thought-pill { background: transparent; border-color: rgba
 .thought-card { border-radius: 26px; background: var(--card); box-shadow: 0 6px 22px rgba(0,0,0,.05); border: 1px solid var(--border); overflow: hidden; max-width: min(100%, 520px); }
 html[data-dark=true] .thought-card { background: rgba(10,10,10,.5); border-color: rgba(255,255,255,.35); }
 .thought-card .thought-pill { background: transparent; box-shadow: none; border: none; padding: 12px 18px 4px; }
-.thought-lines { padding: 2px 20px 16px; font-size: 13px; line-height: 2.05; color: var(--text); opacity: .78; letter-spacing: .08em; user-select: text; -webkit-user-select: text; max-height: 46vh; overflow-y: auto; }
+.thought-lines { padding: 2px 20px 16px; font-size: 12.5px; line-height: 1.95; color: var(--text); opacity: .78; letter-spacing: .08em; user-select: text; -webkit-user-select: text; max-height: 46vh; overflow-y: auto; }
 .thought-lines p { margin: 0; }
 .thought-lines .step { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12.5px; margin: 2px 0; }
 .thought-lines .step b { font-weight: 500; letter-spacing: 1px; }
