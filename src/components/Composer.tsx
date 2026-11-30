@@ -6,7 +6,7 @@ import type { Character, Message, Sticker } from '../types';
 import { StickerPanel } from './StickerPanel';
 import { VoiceRecorder, type Recording } from '../lib/recorder';
 import { pickFiles } from '../lib/util';
-import { toast } from '../store/ui';
+import { toast, useUI } from '../store/ui';
 
 export type TrayAction = 'image' | 'music' | 'nudge' | 'call' | 'stickers-manage' | 'location' | 'schedule';
 
@@ -58,6 +58,12 @@ export function Composer(p: Props) {
   const ta = useRef<HTMLTextAreaElement>(null);
   const sendPress = useRef<ReturnType<typeof setTimeout> | null>(null);
   const sendLong = useRef(false);
+  // 表情面板打开时，返回键先收起面板，而不是退出聊天（v1.3 审查修复）
+  useEffect(() => {
+    if (panel === 'none') return;
+    const id = useUI.getState().pushOverlay(() => setPanel('none'));
+    return () => useUI.getState().removeOverlay(id);
+  }, [panel]);
 
   useEffect(() => {
     if (p.editing) {

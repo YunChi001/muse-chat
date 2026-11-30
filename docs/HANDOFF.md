@@ -159,7 +159,10 @@ npx cap open android   # 用 Android Studio 打开 android/，Run 到真机
 - 语音消息没有本地转写（`transcript` 字段只在服务商支持时填充）；语音通话仍只有 TTS。
 - Android 16 “实时更新（Live Update）”推广通知未实现（见路线图）。
 - 真机只在 OPPO / ColorOS 上验证过键盘与启动页修复，其它 ROM（MIUI、HarmonyOS 兼容层）未实测。
-<!-- AUDIT_ISSUES -->
+- 长按消息弹出菜单时，被抬起的气泡背后有一块浅灰底（视觉小瑕疵，不影响操作）。
+- 语音气泡里时长文字（如 3″）会轻微压住最后一根波形柱。
+- 浅色主题 + 深色全局背景 + 很低的“透光”时，玻璃工坊页已自动换成浅色文字，但聊天等其它页面仍沿用主题文字色，对比度可能不足；这种组合建议用深色主题。
+- 审查只在 Chromium 模拟（1080×2400 手机 / 平板）里做：键盘用“视口收缩”模拟 adjustResize，真机输入法行为仍以 OPPO 实测为准。
 
 ## 8. 路线图
 1. **Android 16 Live Update（实时更新通知）**：回复生成中 / 调用工具中 / 一起听歌时，用 `Notification.ProgressStyle` + `setRequestPromotedOngoing` 推到状态栏胶囊与锁屏（Android 16+；低版本回退普通进行中通知）。需要一个自定义 Capacitor 插件。

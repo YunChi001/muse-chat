@@ -329,6 +329,8 @@ export function applyTheme(id: string) {
   root.dataset.dark = String(t.dark);
   root.dataset.photo = String(!!t.photo || !!src);
   root.dataset.bgTone = bgDark ? 'dark' : 'light';
+  // 透光很低时玻璃几乎全透明：深色背景上的文字要跟着变浅（v1.3 审查修复）
+  root.dataset.glassClear = String((st.glassTune ?? DEFAULT_TUNE).tint < 30);
   root.style.colorScheme = t.dark ? 'dark' : 'light';
   document.querySelector('meta[name=theme-color]')?.setAttribute('content', t.vars['--bg-solid']);
   // 状态栏透明（edge-to-edge），只切换图标深浅：背景暗 → 浅色图标

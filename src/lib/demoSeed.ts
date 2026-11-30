@@ -115,8 +115,12 @@ export async function seedMediaDemo() {
   const blobOf = async (u: string) => (await fetch(u)).blob();
   const imgs = [];
   for (const n of ['sea', 'sunset', 'aurora']) imgs.push(await ingestFile(new File([await blobOf(`bg/${n}.webp`)], `${n}.webp`, { type: 'image/webp' })));
+  const file = await ingestFile(new File(['课程表 · 第 14 周'], '软件工程导论-期末复习.pdf', { type: 'application/pdf' }));
+  await add({ type: 'file', content: file.name, attachments: [file] });
+  await add({ type: 'sticker', content: '🥰' });
   await add({ type: 'media', attachments: imgs });
   await add({ senderId: 'muse', content: '哇 这几张好好看', reactions: { '❤️': ['me'] } });
+  const praiseId = 'dm' + t;
   // 合成一段 3 秒的提示音当语音
   const sr = 8000, n = sr * 3, buf = new ArrayBuffer(44 + n * 2), v = new DataView(buf);
   const w = (o: number, s: string) => [...s].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
@@ -124,11 +128,10 @@ export async function seedMediaDemo() {
   for (let i = 0; i < n; i++) v.setInt16(44 + i * 2, Math.sin(i / 6) * 9000 * Math.abs(Math.sin(i / 2400)), true);
   const voice = await ingestFile(new Blob([buf], { type: 'audio/wav' }), '语音.wav', { kind: 'audio', duration: 3, waveform: Array.from({ length: 48 }, (_, i) => +(0.2 + 0.8 * Math.abs(Math.sin(i / 3.2))).toFixed(2)) });
   await add({ type: 'voice', attachments: [voice] });
-  const file = await ingestFile(new File(['课程表 · 第 14 周'], '软件工程导论-期末复习.pdf', { type: 'application/pdf' }));
-  await add({ type: 'file', content: file.name, attachments: [file] });
   const st = builtinStickers()[4];
   await add({ senderId: 'muse', type: 'sticker', content: st.name, image: st.image });
-  await add({ type: 'sticker', content: '🥰' });
+  const muse = useChat.getState().characters['muse'];
+  await add({ content: '对吧！明天去海边拍日落', quote: { id: praiseId, text: '哇 这几张好好看', name: muse?.name ?? '星瞳' } });
   await add({ senderId: 'muse', content: '@忆忆 晚上一起复习吗', mentions: [] });
   await useChat.getState().upsertCharacter({ ...useChat.getState().characters['muse'], signature: '今天也要好好吃饭', status: { kind: 'music', emoji: '🎧', text: '听歌中' } });
   await createAgent({ name: 'Muse', avatar: 'preset:muse', kind: 'relay', room: 'demo2x7k9qmb4tz', base: 'https://ntfy.sh', noConnect: true });

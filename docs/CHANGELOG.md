@@ -5,6 +5,7 @@
 - **启动页粉色色带 / 头部被压扁**：旧版启动主题用了 `android:background=@drawable/splash`，会作用到所有没设背景的 View；改为 `windowBackground` 纯色 + 状态栏/导航栏全透明（`styles.xml`）。
 - **键盘高度被算两遍**（输入栏被顶到顶部、中间大片空白）：Keyboard 插件 `resize: none` + 窗口 `adjustResize`；新增 `src/lib/keyboard.ts`，键盘打开时给 `<html>` 加 `kb-open`（底部安全区归零、隐藏标签栏与悬浮播放器），WebView 未被收缩的 ROM 用 visualViewport 计算遮挡高度兜底。
 - 消息时间标签与头像重叠。
+- 发版前审查：表情面板打开时按返回键会直接退出聊天，现在先收起面板；玻璃工坊页签在窄屏竖排换行；深色背景 + 低透光时工坊文字看不清（自动换浅色文字并垫一层淡暗色）。
 ### Performance
 - Android 默认“轻量”玻璃档（气泡不做实时模糊，可在外观里改回全玻璃）。
 - 路由切换只动 transform/opacity；进入聊天先渲染最后 12 条，推入动画结束后再补齐一页。
