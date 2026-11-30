@@ -3,6 +3,7 @@ import { kvGet, kvSet } from '../db';
 import { getPreset, type ProviderConfig } from '../providers';
 import type { InterruptMode } from '../engine/queue';
 import { clampTune, DEFAULT_TUNE, type GlassTune } from '../glass/tune';
+import type { UserStatus } from '../types';
 
 export type BubbleStyle = 'solid' | 'glass' | 'outline' | 'notail';
 /** 玻璃材质档位：auto 按设备性能在 full / lite 间选择 */
@@ -71,6 +72,8 @@ export interface Settings {
   bgId: string;
   /** Agent 中继服务器（ntfy 兼容），默认 https://ntfy.sh */
   relayBase: string;
+  /** v1.3 我的状态 */
+  userStatus?: UserStatus;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -118,6 +121,7 @@ export const DEFAULT_SETTINGS: Settings = {
   rimAdaptive: true,
   bgId: '',
   relayBase: 'https://ntfy.sh',
+  userStatus: undefined,
 };
 
 interface SettingsStore extends Settings {

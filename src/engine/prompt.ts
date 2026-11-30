@@ -1,3 +1,4 @@
+import { describeForAgent } from './mediaText';
 import type { Character, Message, MemoryItem } from '../types';
 import type { ChatMessage } from '../providers/types';
 import { formatClock } from '../lib/util';
@@ -112,6 +113,8 @@ export function buildSystemPrompt(ctx: PromptContext): string {
 }
 
 function describeMessage(m: Message): string {
+  if (m.recalled) return '（撤回了一条消息）';
+  if (m.type === 'media' || m.type === 'voice' || m.type === 'file') return describeForAgent(m);
   switch (m.type) {
     case 'image':
       return m.content ? `[图片] ${m.content}` : '[发了一张图片]';
@@ -134,12 +137,12 @@ export function buildContext(
   messages: Message[],
   selfId: string,
   names: Record<string, string>,
-  opts: { limit: number; group: boolean; vision: boolean; userName: string },
+  opts: { limit: number; group: boolean; vision: boolean; userName: string; images?: Record<string, string> },
 ): ChatMessage[] {
   const usable = messages.filter((m) => m.status !== 'error' && (m.type !== 'system' || m.senderId === 'system-ctx'));
   const recent = usable.slice(-opts.limit);
   const lastImageIdx = (() => {
-    for (let i = recent.length - 1; i >= Math.max(0, recent.length - 4); i--) if (recent[i].type === 'image') return i;
+    for (let i = recent.length - 1; i >= Math.max(0, recent.length - 4); i--) if (recent[i].type === 'image' || opts.images?.[recent[i].id]) return i;
     return -1;
   })();
   return recent.map((m, i) => {
@@ -148,7 +151,10 @@ export function buildContext(
     const who = m.senderId === 'me' ? opts.userName : names[m.senderId] ?? '某人';
     const content = opts.group ? `[${who}]: ${text}` : text;
     const msg: ChatMessage = { role: 'user', content };
-    if (opts.vision && m.type === 'image' && m.image && i === lastImageIdx) msg.image = m.image;
+    if (opts.vision && i === lastImageIdx) {
+      const img = m.type === 'image' ? m.image : opts.images?.[m.id];
+      if (img) msg.image = img;
+    }
     return msg;
   });
 }

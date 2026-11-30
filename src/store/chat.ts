@@ -1,3 +1,4 @@
+import { previewMedia } from '../engine/mediaText';
 import { create } from 'zustand';
 import { db } from '../db';
 import type { Character, Conversation, Message } from '../types';
@@ -27,6 +28,8 @@ interface ChatStore {
   live: Record<string, LiveTyping | null>;
   activeConvId: string | null;
   queueState: Record<string, string>;
+  /** 中继连接状态变化时 +1（触发 UI 刷新） */
+  agentTick?: number;
 
   loadAll: () => Promise<void>;
   loadMessages: (convId: string) => Promise<Message[]>;
@@ -49,7 +52,9 @@ interface ChatStore {
   markUserRead: (convId: string) => Promise<void>;
 }
 
-function previewOf(m: Message): string {
+export function previewOf(m: Message): string {
+  if (m.recalled) return m.senderId === 'me' ? '你撤回了一条消息' : '对方撤回了一条消息';
+  if (m.type === 'media' || m.type === 'voice' || m.type === 'file') return previewMedia(m);
   switch (m.type) {
     case 'image':
       return '[图片]';

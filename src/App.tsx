@@ -1,5 +1,5 @@
 import { AnimatePresence, motion, useDragControls } from 'framer-motion';
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { lazy, memo, Suspense, useEffect, useRef, useState } from 'react';
 import { useUI, type Route, type Tab } from './store/ui';
 import { useChat } from './store/chat';
 import { resolveGlass, useSettings } from './store/settings';
@@ -15,6 +15,10 @@ import { MusicPage } from './pages/MusicPage';
 import { SettingsModel, SettingsChat, SettingsAppearance, ProfilePage, BackupPage, AboutPage, NetworkPage } from './pages/Settings';
 import { GroupNew } from './pages/GroupNew';
 import { GlassStudio } from './pages/GlassStudio';
+import { InviteAgentPage } from './pages/InviteAgent';
+import { SavedPage } from './pages/Saved';
+import { ImageViewer } from './components/Media';
+import { AvatarCropHost } from './components/AvatarCrop';
 import { CallPage } from './pages/CallPage';
 import { DialogHost, Toasts, Avatar } from './components/ui';
 import { MiniPlayer } from './components/MiniPlayer';
@@ -52,7 +56,7 @@ function useWide() {
   return wide;
 }
 
-function TabBar() {
+const TabBar = memo(function TabBar() {
   const tab = useUI((s) => s.tab);
   const unread = useChat((s) => s.conversations.reduce((n, c) => n + c.unread, 0));
   return (
@@ -71,13 +75,13 @@ function TabBar() {
       ))}
     </div>
   );
-}
+});
 
-function TabRoot({ wide }: { wide: boolean }) {
+const TabRoot = memo(function TabRoot({ wide }: { wide: boolean }) {
   const tab = useUI((s) => s.tab);
-  const stack = useUI((s) => s.stack);
+  // 只订阅“双栏下选中的会话”这个原始值：手机上推入页面时底层列表不再整页重渲染
+  const selected = useUI((s) => (wide && s.stack[0]?.name === 'chat' ? (s.stack[0].params?.convId as string | undefined) : undefined));
   const openChat = (id: string) => (wide ? useUI.getState().open('chat', { convId: id }) : useUI.getState().push('chat', { convId: id }));
-  const selected = wide && stack[0]?.name === 'chat' ? stack[0].params?.convId : undefined;
   return (
     <AnimatePresence mode="wait" initial={false}>
       <motion.div
@@ -107,7 +111,7 @@ function TabRoot({ wide }: { wide: boolean }) {
       </motion.div>
     </AnimatePresence>
   );
-}
+});
 
 function RouteView({ route, wide }: { route: Route; wide: boolean }) {
   const p = route.params ?? {};
@@ -140,6 +144,10 @@ function RouteView({ route, wide }: { route: Route; wide: boolean }) {
       return <ProfilePage />;
     case 'glass-studio':
       return <GlassStudio />;
+    case 'invite-agent':
+      return <InviteAgentPage />;
+    case 'saved':
+      return <SavedPage />;
     default:
       return null;
   }
@@ -360,6 +368,8 @@ export default function App() {
           App 内只在主界面、正在播放时显示可拖动迷你播放器 */}
       {playing && !onMusic && stack.length === 0 && <MiniPlayer />}
       <Banner />
+      <ImageViewer />
+      <AvatarCropHost />
       <Toasts />
       <DialogHost />
     </div>

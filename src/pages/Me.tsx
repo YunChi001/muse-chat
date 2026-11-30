@@ -1,3 +1,5 @@
+import { statusLine } from '../lib/status';
+import { APP_VERSION } from '../version';
 import { motion } from 'framer-motion';
 import { useChat } from '../store/chat';
 import { useSettings } from '../store/settings';
@@ -27,6 +29,9 @@ export function HomeMenu({ onNavigate }: { onNavigate?: () => void }) {
     { en: 'Memory', cn: '记忆', icon: <IGallery />, act: () => ui.push('memory', { characterId: partner?.id }) },
     { en: 'Room', cn: '房间', icon: <IHome />, act: () => useUI.setState({ stack: [], tab: 'home' }) },
     { en: 'Myself', cn: '我', icon: <IUser />, act: () => ui.push('profile') },
+    { en: 'Saved', cn: '收藏', icon: <IStar />, act: () => ui.push('saved') },
+    { en: 'Invite', cn: '邀请 AI', icon: <ISpark />, act: () => ui.push('invite-agent') },
+    { en: 'Glass', cn: '玻璃工坊', icon: <IFeather />, act: () => ui.push('glass-studio') },
     { en: 'Sense', cn: '感知', icon: <IMoon />, act: () => ui.push('settings-chat') },
     { en: 'Plugins', cn: '插件', icon: <ISpark />, act: () => ui.push('network') },
     { en: 'Develop', cn: '模型', icon: <IStar />, act: () => ui.push('settings-model') },
@@ -62,6 +67,7 @@ export function HomeMenu({ onNavigate }: { onNavigate?: () => void }) {
         <div className="muted serif" style={{ fontStyle: 'italic', letterSpacing: 2, marginTop: 4 }}>
           ✧ {s.moodLine || 'Grey mood'} ✧
         </div>
+        {statusLine(s.userStatus) && <div className="me-status">{statusLine(s.userStatus)}</div>}
       </motion.div>
       <motion.button variants={listItem} className="card wave-np" style={{ width: '100%', marginTop: 12, textAlign: 'left' }} onClick={() => go(() => ui.push('music'))} whileTap={{ scale: 0.98 }}>
         <div className="tx">
@@ -100,7 +106,7 @@ export function MePage() {
       <div className="page-body">
         <HomeMenu />
         <div className="small muted" style={{ textAlign: 'center', marginTop: 18, letterSpacing: 2 }}>
-          MUSE CHAT · v1.0.0
+          MUSE CHAT · v{APP_VERSION}
         </div>
       </div>
     </div>

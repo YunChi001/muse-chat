@@ -22,7 +22,11 @@ import { maybeExtractMemory } from './memory';
 import { ACTIONS_PROMPT, extractActions, stripPartialTags, actionArgs, TOOL_LABELS, TOOL_NAMES, type Action } from './actions';
 import { getSense } from '../lib/sense';
 import { scheduleReminder, notifyNow, useBanner } from '../lib/notify';
-import type { Thought, ToolCall } from '../types';
+import type { Thought, ToolCall, Attachment } from '../types';
+import { agentTurn } from './agents';
+import { builtinStickers } from '../lib/stickerPacks';
+import { resizeImage } from '../lib/util';
+import { isVisionModel } from './llm';
 
 const queues = new Map<string, ReplyQueue>();
 const followTimers = new Map<string, ReturnType<typeof setTimeout>>();
@@ -68,6 +72,8 @@ export interface OutgoingMessage {
   image?: string;
   music?: MusicInfo;
   quote?: Message['quote'];
+  attachments?: Attachment[];
+  mentions?: string[];
 }
 
 /** 用户发消息：立刻上屏，不阻塞；回复由队列调度 */
@@ -84,6 +90,8 @@ export async function sendUserMessage(convId: string, out: OutgoingMessage, opts
     image: out.image,
     music: out.music,
     quote: out.quote,
+    attachments: out.attachments,
+    mentions: out.mentions,
     createdAt: Date.now(),
     status: 'sent',
   };
@@ -175,6 +183,10 @@ async function respond(convId: string, signal: AbortSignal, hint?: string) {
   for (let i = 0; i < responders.length; i++) {
     if (signal.aborted) return;
     if (i > 0) await sleep(500 + Math.random() * 900, signal);
+    if (chat.characters[responders[i]]?.agent) {
+      await agentTurn(convId, responders[i]);
+      continue;
+    }
     total += await generateTurn(convId, responders[i], signal, { hint, allowSkip: conv.kind === 'group' || !!hint });
   }
   if (!signal.aborted && total > 0) {
@@ -219,6 +231,11 @@ interface TurnOptions {
  * 生成（生产者）与送达（消费者）并行：第一条气泡一完整就上屏，后续按打字时长依次出现。
  */
 export async function generateTurn(convId: string, charId: string, signal: AbortSignal, opts: TurnOptions = {}): Promise<number> {
+  // 外部 Agent 没有模型配置：交给中继 / 手动桥接
+  if (useChat.getState().characters[charId]?.agent) {
+    if (!opts.hint) await agentTurn(convId, charId);
+    return 0;
+  }
   try {
     return await generateTurnInner(convId, charId, signal, opts);
   } finally {
@@ -249,7 +266,8 @@ async function generateTurnInner(convId: string, charId: string, signal: AbortSi
       : null;
   const reasoningModel = isReasoningModel(cfg.model);
   const group = conv.kind === 'group' ? conv.memberIds.map((id) => chat.characters[id]).filter(Boolean) : undefined;
-  const stickers = await db.stickers.toArray();
+  // 内置“团子”贴纸 + 用户导入 / 收藏的表情包，AI 用 <sticker>名字</sticker> 引用
+  const stickers = [...(await db.stickers.toArray()), ...builtinStickers()];
   const sense = s.sense ? await getSense() : null;
   const system = buildSystemPrompt({
     character: ch,
@@ -283,7 +301,23 @@ async function generateTurnInner(convId: string, charId: string, signal: AbortSi
   const names: Record<string, string> = { me: s.userName, 'system-ctx': '系统' };
   for (const c of Object.values(chat.characters)) names[c.id] = c.name;
   const history = useChat.getState().messages[convId] ?? [];
-  const context = buildContext(history, charId, names, { limit: s.contextSize, group: conv.kind === 'group', vision: s.vision, userName: s.userName });
+  const vision = s.vision || isVisionModel(cfg.model);
+  // 多模态：最近一条带图片附件的消息，读出原图压到 1024px 交给识图模型
+  const images: Record<string, string> = {};
+  if (vision) {
+    for (let i = history.length - 1; i >= Math.max(0, history.length - 4); i--) {
+      const img = history[i].attachments?.find((a) => a.kind === 'image');
+      if (!img) continue;
+      try {
+        const row = img.mediaId ? await db.media.get(img.mediaId) : undefined;
+        images[history[i].id] = row ? await resizeImage(row.blob, 1024, 0.82) : img.thumb ?? '';
+      } catch {
+        if (img.thumb) images[history[i].id] = img.thumb;
+      }
+      break;
+    }
+  }
+  const context = buildContext(history, charId, names, { limit: s.contextSize, group: conv.kind === 'group', vision, userName: s.userName, images });
 
   const provider = createProvider(cfg);
   const splitter = new StreamingSplitter({ maxLen: s.maxBubbleLen, names: [ch.name] });
@@ -337,6 +371,9 @@ async function generateTurnInner(convId: string, charId: string, signal: AbortSi
         await chatNow.addMessage({ id: uid('m_'), convId, senderId: charId, type: 'sticker', content: st.name, image: st.image, createdAt: Date.now(), status: 'sent', turnId });
         delivered++;
       } else return 'False（没有这个表情包）';
+    } else if (a.type === 'status') {
+      await chatNow.upsertCharacter({ ...ch, status: { kind: 'custom', emoji: a.emoji, text: a.text, until: a.minutes ? Date.now() + a.minutes * 60000 : undefined } });
+      steps.push({ icon: a.emoji || '●', label: `状态 · ${a.text}` });
     } else if (a.type === 'nudge') {
       await chatNow.addMessage({ id: uid('m_'), convId, senderId: 'system-ctx', type: 'system', content: `${ch.name} 拍了拍 ${s.userName}`, createdAt: Date.now(), status: 'sent' });
       steps.push({ icon: '✋', label: '拍一拍' });
@@ -451,9 +488,10 @@ async function backgroundNotify(convId: string, name: string, text: string) {
   const s = useSettings.getState();
   const chat = useChat.getState();
   if (document.hidden) {
-    if (s.notifyInBackground) await notifyNow(name, text, { convId });
+    if (s.notifyInBackground && !chat.conversations.find((c) => c.id === convId)?.muted) await notifyNow(name, text, { convId });
     return;
   }
+  if (chat.conversations.find((c) => c.id === convId)?.muted) return;
   if (chat.activeConvId !== convId) {
     const conv = chat.conversations.find((c) => c.id === convId);
     const ch = conv ? chat.characters[conv.memberIds[0]] : undefined;

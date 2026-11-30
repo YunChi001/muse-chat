@@ -12,6 +12,8 @@ import { pickFiles, resizeImage, uid } from '../lib/util';
 import { db } from '../db';
 import type { Sticker } from '../types';
 import { exportBackup, importBackup } from '../lib/backup';
+import { pickAvatar } from '../components/AvatarCrop';
+import { StatusPicker } from '../components/StatusPicker';
 import { WebSocketTransport, PROTOCOL_VERSION } from '../transport';
 
 export function SubPage({ title, en, children, right }: { title: string; en?: string; children: ReactNode; right?: ReactNode }) {
@@ -367,7 +369,7 @@ export function SettingsAppearance() {
               className={`theme-swatch ${s.theme === t.id ? 'on' : ''}`}
               style={{ background: t.photo ? `${t.veil ?? ''}${t.veil ? ', ' : ''}url(${t.photo}) center / cover, ${t.preview.bg}` : t.preview.bg, color: t.dark ? '#eee' : '#444' }}
               whileTap={{ scale: 0.94 }}
-              onClick={() => switchTheme(t.id, () => flushSync(() => s.set({ theme: t.id })))}
+              onClick={(e) => switchTheme(t.id, () => flushSync(() => s.set({ theme: t.id })), { x: e.clientX, y: e.clientY })}
             >
               {s.theme === t.id && (
                 <motion.span className="check" layoutId="theme-check" transition={{ type: 'spring', stiffness: 500, damping: 30 }}>
@@ -488,15 +490,11 @@ export function ProfilePage() {
               <Avatar src={`preset:${k}`} size={44} />
             </motion.button>
           ))}
-          <motion.button
-            whileTap={{ scale: 0.9 }}
-            onClick={async () => {
-              const [f] = await pickFiles('image/*');
-              if (f) s.set({ userAvatar: await resizeImage(f, 256, 0.88, true) });
-            }}
-            style={{ width: 48, height: 48, borderRadius: '50%', border: '1px dashed var(--muted)', color: 'var(--muted)' }}
-          >
+          <motion.button whileTap={{ scale: 0.9 }} onClick={async () => { const a = await pickAvatar('gallery'); if (a) s.set({ userAvatar: a }); }} className="av-add" aria-label="从相册选择头像">
             ＋
+          </motion.button>
+          <motion.button whileTap={{ scale: 0.9 }} onClick={async () => { const a = await pickAvatar('camera'); if (a) s.set({ userAvatar: a }); }} className="av-add" aria-label="拍照作为头像">
+            📷
           </motion.button>
         </div>
         <div className="field">
@@ -504,8 +502,12 @@ export function ProfilePage() {
           <input className="input" value={s.userName} onChange={(e) => s.set({ userName: e.target.value })} />
         </div>
         <div className="field">
-          <label>心情签名</label>
-          <input className="input" value={s.moodLine} onChange={(e) => s.set({ moodLine: e.target.value })} placeholder="Grey mood" />
+          <label>个性签名</label>
+          <input className="input" value={s.moodLine} maxLength={40} onChange={(e) => s.set({ moodLine: e.target.value })} placeholder="Grey mood" />
+        </div>
+        <div className="field">
+          <label>我的状态</label>
+          <StatusPicker value={s.userStatus} onChange={(v) => s.set({ userStatus: v })} />
         </div>
         <div className="field">
           <label>纪念日（在一起的第一天）</label>

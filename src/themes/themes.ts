@@ -343,13 +343,25 @@ export function applyTheme(id: string) {
  * 主题切换：参考视频 93210 是整屏交叉淡化（约 350ms）。
  * 优先使用 View Transitions API（Android WebView 111+），否则退化为背景层淡化。
  */
-export function switchTheme(id: string, apply: () => void) {
+export function switchTheme(id: string, apply: () => void, origin?: { x: number; y: number }) {
   const doc = document as any;
-  if (typeof doc.startViewTransition === 'function' && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    doc.startViewTransition(() => {
+  const root = document.documentElement;
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (typeof doc.startViewTransition === 'function' && !reduced) {
+    // Telegram 式：从点击位置圆形展开新主题（轻量档仍用交叉淡化）
+    const reveal = !!origin && root.dataset.glass !== 'lite';
+    if (reveal && origin) {
+      const r = Math.hypot(Math.max(origin.x, innerWidth - origin.x), Math.max(origin.y, innerHeight - origin.y));
+      root.style.setProperty('--vt-x', `${origin.x}px`);
+      root.style.setProperty('--vt-y', `${origin.y}px`);
+      root.style.setProperty('--vt-r', `${Math.ceil(r)}px`);
+    }
+    root.classList.toggle('vt-reveal', reveal);
+    const vt = doc.startViewTransition(() => {
       apply();
       applyTheme(id);
     });
+    vt.finished?.finally?.(() => root.classList.remove('vt-reveal'));
   } else {
     apply();
     applyTheme(id);

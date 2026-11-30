@@ -1,10 +1,18 @@
-import { motion } from 'framer-motion';
+import { motion, useMotionValue, useTransform, animate } from 'framer-motion';
 import { memo, useRef } from 'react';
+import { MediaGrid, VoiceBubble, FileBubble, AudioFileBubble } from './Media';
+import { Haptics, ImpactStyle } from '@capacitor/haptics';
+import { Capacitor } from '@capacitor/core';
 import type { Character, Message } from '../types';
 import { Avatar } from './ui';
 import { ThoughtBlock } from './ThoughtBlock';
 import { MusicCard } from './Music';
 import { periodTime } from '../lib/format';
+
+function renderMentions(node: React.ReactNode): React.ReactNode {
+  if (typeof node !== 'string' || !node.includes('@')) return node;
+  return node.split(/(@[^\s@，。！？,.!?]{1,12})/g).map((part, i) => (part.startsWith('@') ? <b key={i} className="mention">{part}</b> : part));
+}
 
 const Tail = () => (
   <svg className="tail" viewBox="0 0 14 16" aria-hidden>
@@ -22,10 +30,26 @@ interface Props {
   tail: boolean;
   receipt?: string;
   animateIn: boolean;
-  onMenu: (m: Message) => void;
+  onMenu: (m: Message, rect?: DOMRect) => void;
   onAvatar?: (m: Message) => void;
+  /** 双击头像：拍一拍 */
+  onAvatarDouble?: (m: Message) => void;
   onRetry?: () => void;
   highlight?: string;
+  /** 右滑 / 左滑回复 */
+  onSwipeReply?: (m: Message) => void;
+  onReact?: (m: Message, emoji: string) => void;
+  /** 多选模式 */
+  selecting?: boolean;
+  selected?: boolean;
+  onToggleSelect?: (m: Message) => void;
+  onRecallEdit?: (m: Message) => void;
+  meName?: string;
+}
+
+function buzz() {
+  if (Capacitor.isNativePlatform()) void Haptics.impact({ style: ImpactStyle.Light }).catch(() => {});
+  else navigator.vibrate?.(8);
 }
 
 function highlightText(text: string, q?: string) {
@@ -53,6 +77,17 @@ export const MessageItem = memo(function MessageItem(p: Props) {
   const me = msg.senderId === 'me';
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  if (msg.recalled) {
+    return (
+      <div className="sys-msg recalled">
+        <span>
+          {me ? '你' : p.sender?.name ?? '对方'}撤回了一条消息
+          {me && msg.type === 'text' && p.onRecallEdit && <button onClick={() => p.onRecallEdit!(msg)}>重新编辑</button>}
+        </span>
+      </div>
+    );
+  }
+
   if (msg.type === 'system') {
     const err = msg.status === 'error';
     return (
@@ -65,9 +100,19 @@ export const MessageItem = memo(function MessageItem(p: Props) {
     );
   }
 
+  const bubbleRef = useRef<HTMLDivElement>(null);
   const startPress = () => {
-    timer.current = setTimeout(() => p.onMenu(msg), 450);
+    if (p.selecting) return;
+    timer.current = setTimeout(() => {
+      buzz();
+      p.onMenu(msg, bubbleRef.current?.getBoundingClientRect());
+    }, 420);
   };
+  // 滑动回复（Telegram 式：拖动跟手，过阈值震动一下，松手回弹）
+  const dx = useMotionValue(0);
+  const replyIcon = useTransform(dx, (v) => Math.min(1, Math.abs(v) / 64));
+  const crossed = useRef(false);
+  const lastTap = useRef(0);
   const endPress = () => {
     if (timer.current) clearTimeout(timer.current);
   };
@@ -75,6 +120,16 @@ export const MessageItem = memo(function MessageItem(p: Props) {
   let bubble: React.ReactNode;
   if (msg.type === 'music' && msg.music) {
     bubble = <MusicCard music={msg.music} />;
+  } else if (msg.type === 'media' && msg.attachments?.length) {
+    bubble = <MediaGrid msg={msg} />;
+  } else if (msg.type === 'voice' && msg.attachments?.[0]) {
+    bubble = <VoiceBubble a={msg.attachments[0]} me={me} />;
+  } else if (msg.type === 'file' && msg.attachments?.length) {
+    bubble = (
+      <div className="file-stack">
+        {msg.attachments.map((a) => (a.kind === 'audio' ? <AudioFileBubble key={a.id} a={a} me={me} /> : <FileBubble key={a.id} a={a} me={me} />))}
+      </div>
+    );
   } else if (msg.type === 'image' && msg.image) {
     bubble = (
       <div className={`bubble img ${me ? 'me' : 'ai'}`}>
@@ -89,10 +144,12 @@ export const MessageItem = memo(function MessageItem(p: Props) {
     );
   } else {
     bubble = (
-      <div className={`bubble ${me ? 'me' : 'ai'} ${msg.type === 'sticker' ? 'sticker' : ''}`}>
+      <div className={`bubble ${me ? 'me' : 'ai'} ${msg.type === 'sticker' ? 'sticker' : ''} ${msg.type === 'sticker' && msg.content.length <= 4 ? 'big-emoji' : ''}`}>
         <span>
+          {msg.forwardedFrom && <span className="fwd">转发自 {msg.forwardedFrom}</span>}
           {msg.quote && <span className="quote">「{msg.quote.name}」{msg.quote.text}</span>}
-          {highlightText(msg.content, p.highlight)}
+          {renderMentions(highlightText(msg.content, p.highlight))}
+          {msg.editedAt && <em className="edited">已编辑</em>}
         </span>
         {p.tail && <Tail />}
       </div>
@@ -100,12 +157,44 @@ export const MessageItem = memo(function MessageItem(p: Props) {
   }
 
   const anim = p.animateIn ? enter(me) : {};
+  const press = {
+    onPointerDown: startPress,
+    onPointerUp: endPress,
+    onPointerLeave: endPress,
+    onPointerCancel: endPress,
+    onContextMenu: (e: React.MouseEvent) => {
+      e.preventDefault();
+      p.onMenu(msg, bubbleRef.current?.getBoundingClientRect());
+    },
+  };
+  const reactions = Object.entries(msg.reactions ?? {}).filter(([, ids]) => ids.length);
+  const canSwipe = !!p.onSwipeReply && !p.selecting;
   return (
-    <div className={`msg-row ${me ? 'me' : 'ai'}${p.showAvatar && p.showTime ? ' with-tm' : ''}`} data-mid={msg.id}>
+    <div
+      className={`msg-row ${me ? 'me' : 'ai'}${p.showAvatar && p.showTime ? ' with-tm' : ''}${p.selecting ? ' selecting' : ''}${p.selected ? ' selected' : ''}`}
+      data-mid={msg.id}
+      onClick={p.selecting ? () => p.onToggleSelect?.(msg) : undefined}
+    >
+      {p.selecting && <span className={`sel-dot ${p.selected ? 'on' : ''}`} />}
       <div className="av-col">
         {p.showAvatar ? (
           <>
-            <Avatar src={me ? p.userAvatar : p.sender?.avatar} size={44} onClick={() => p.onAvatar?.(msg)} />
+            <Avatar
+              src={me ? p.userAvatar : p.sender?.avatar}
+              size={44}
+              onClick={() => {
+                // 双击头像 = 拍一拍（微信）；单击打开资料
+                const now = Date.now();
+                if (now - lastTap.current < 320) {
+                  lastTap.current = 0;
+                  buzz();
+                  p.onAvatarDouble?.(msg);
+                } else {
+                  lastTap.current = now;
+                  setTimeout(() => lastTap.current && Date.now() - lastTap.current >= 320 && p.onAvatar?.(msg), 330);
+                }
+              }}
+            />
             {p.showTime && <span className="tm">{periodTime(msg.createdAt)}</span>}
           </>
         ) : null}
@@ -115,19 +204,49 @@ export const MessageItem = memo(function MessageItem(p: Props) {
         <div className="bubble-wrap">
           {msg.thought && <ThoughtBlock thought={msg.thought} />}
           <motion.div
-            {...anim}
-            style={{ transformOrigin: me ? '100% 100%' : '0% 100%', maxWidth: '100%' }}
-            onPointerDown={startPress}
-            onPointerUp={endPress}
-            onPointerLeave={endPress}
-            onPointerCancel={endPress}
-            onContextMenu={(e) => {
-              e.preventDefault();
-              p.onMenu(msg);
+            ref={bubbleRef}
+            className="swipe-wrap"
+            style={{ x: dx, maxWidth: '100%' }}
+            drag={canSwipe ? 'x' : false}
+            dragDirectionLock
+            dragConstraints={{ left: 0, right: 0 }}
+            dragElastic={me ? { left: 0.35, right: 0 } : { left: 0, right: 0.35 }}
+            dragSnapToOrigin
+            onDrag={(_, info) => {
+              const hit = Math.abs(info.offset.x) > 64;
+              if (hit && !crossed.current) buzz();
+              crossed.current = hit;
+            }}
+            onDragEnd={(_, info) => {
+              if (Math.abs(info.offset.x) > 64) p.onSwipeReply?.(msg);
+              crossed.current = false;
+              void animate(dx, 0, { type: 'spring', stiffness: 600, damping: 28 });
             }}
           >
-            {bubble}
+            <motion.span className={`swipe-reply ${me ? 'l' : 'r'}`} style={{ opacity: replyIcon, scale: replyIcon }} aria-hidden>
+              ↩
+            </motion.span>
+            {p.animateIn ? (
+              <motion.div {...anim} style={{ transformOrigin: me ? '100% 100%' : '0% 100%', maxWidth: '100%' }} {...press}>
+                {bubble}
+              </motion.div>
+            ) : (
+              // 历史消息不挂入场动画（进入聊天页时少几十个动画实例，切页更快）
+              <div style={{ maxWidth: '100%' }} {...press}>
+                {bubble}
+              </div>
+            )}
           </motion.div>
+          {reactions.length > 0 && (
+            <div className="reactions">
+              {reactions.map(([e, ids]) => (
+                <motion.button key={e} className={`rx ${ids.includes('me') ? 'mine' : ''}`} initial={{ scale: 0.4 }} animate={{ scale: 1 }} transition={{ type: 'spring', stiffness: 600, damping: 18 }} onClick={() => p.onReact?.(msg, e)}>
+                  {e}
+                  {ids.length > 1 && <small>{ids.length}</small>}
+                </motion.button>
+              ))}
+            </div>
+          )}
         </div>
         {p.receipt && <div className="receipt">{p.receipt}</div>}
       </div>

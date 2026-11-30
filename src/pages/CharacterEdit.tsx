@@ -5,7 +5,9 @@ import { useUI, toast } from '../store/ui';
 import type { Character } from '../types';
 import { Avatar, Tap } from '../components/ui';
 import { AVATAR_PRESETS } from '../lib/avatars';
-import { pickFiles, resizeImage, uid } from '../lib/util';
+import { uid } from '../lib/util';
+import { pickAvatar } from '../components/AvatarCrop';
+import { StatusPicker } from '../components/StatusPicker';
 import { DEFAULT_CHARACTER } from '../engine/prompt';
 import { SubPage, Card, Title } from './Settings';
 
@@ -67,20 +69,24 @@ export function CharacterEdit({ id }: { id?: string }) {
               <Avatar src={`preset:${k}`} size={42} />
             </motion.button>
           ))}
-          <motion.button
-            whileTap={{ scale: 0.9 }}
-            onClick={async () => {
-              const [f] = await pickFiles('image/*');
-              if (f) set({ avatar: await resizeImage(f, 320, 0.88, true) });
-            }}
-            style={{ width: 46, height: 46, borderRadius: '50%', border: '1px dashed var(--muted)', color: 'var(--muted)' }}
-          >
+          <motion.button whileTap={{ scale: 0.9 }} className="av-add" aria-label="从相册选择头像（支持 GIF）" onClick={async () => { const a = await pickAvatar('gallery'); if (a) set({ avatar: a }); }}>
             ＋
+          </motion.button>
+          <motion.button whileTap={{ scale: 0.9 }} className="av-add" aria-label="拍照作为头像" onClick={async () => { const a = await pickAvatar('camera'); if (a) set({ avatar: a }); }}>
+            📷
           </motion.button>
         </div>
         <div className="field">
           <label>名字</label>
           <input className="input" value={c.name} onChange={(e) => set({ name: e.target.value })} placeholder="比如：Dawn" />
+        </div>
+        <div className="field">
+          <label>个性签名</label>
+          <input className="input" value={c.signature ?? ''} maxLength={40} onChange={(e) => set({ signature: e.target.value })} placeholder="TA 的签名，显示在联系人列表" />
+        </div>
+        <div className="field">
+          <label>状态（TA 聊天时也会自己改）</label>
+          <StatusPicker value={c.status} onChange={(v) => set({ status: v })} />
         </div>
         <div className="field">
           <label>和你的关系</label>

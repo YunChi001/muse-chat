@@ -38,3 +38,8 @@ export function extractJson<T = any>(text: string): T | null {
     }
   }
 }
+
+/** 是否为识图（多模态）模型：GPT-4o/4.1、Claude、Gemini、Qwen-VL、GLM-4V、Kimi vision、Llava 等 */
+export function isVisionModel(model: string): boolean {
+  return /gpt-4o|gpt-4\.1|gpt-5|claude|gemini|[-_/.]vl\b|-vl-|qwen-vl|qwen2(\.5)?-vl|qvq|glm-4v|glm-4\.5v|vision|llava|pixtral|minicpm-v|internvl/i.test(model);
+}

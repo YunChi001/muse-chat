@@ -2,43 +2,74 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useChat } from '../store/chat';
 import { useSettings } from '../store/settings';
+import { useShallow } from 'zustand/react/shallow';
 import { useUI, toast } from '../store/ui';
 import { usePlayer } from '../music/player';
-import type { Message } from '../types';
+import type { Attachment, Message } from '../types';
 import { MessageItem, LiveBubble } from '../components/MessageItem';
 import { Composer, type TrayAction } from '../components/Composer';
 import { NowPlayingCard } from '../components/Music';
 import { ToolStatus, ToolLog } from '../components/ToolStatus';
 import { Avatar, Sheet, Tap, Drawer } from '../components/ui';
 import { IBack, IBearFace, ICloudFace, ISearchFace, IClose } from '../components/Icons';
+import { MsgMenu, type MenuItem } from '../components/MsgMenu';
 import { HomeMenu } from './Me';
 import { nudge, regenerateLast, requestReply, sendUserMessage, shareNowPlaying, notifyTyping, stopReply } from '../engine/chatEngine';
 import { transport } from '../transport';
-import { pickFiles, resizeImage, uid } from '../lib/util';
-import { formatSeparator } from '../lib/util';
+import { uid, formatSeparator } from '../lib/util';
 import { db } from '../db';
 import { extractMemory } from '../engine/memory';
+import { ingestFile } from '../lib/media';
+import type { Recording } from '../lib/recorder';
+import { addFavSticker } from '../components/StickerPanel';
+import { bridgePromptFor, deliverAgentReply, relayStatus } from '../engine/agents';
+import { buildInvitePrompt } from '../transport/relay';
+import { parseWhen, scheduleMessage } from '../lib/scheduler';
+import { canTranscribe, transcribe } from '../providers/transcribe';
+import { isSingleEmoji } from '../lib/stickerPacks';
+import { statusLine } from '../lib/status';
 
 const PAGE = 80;
+
+async function copy(text: string, ok = '已复制') {
+  try {
+    await navigator.clipboard.writeText(text);
+    toast(ok, 'success');
+  } catch {
+    await useUI.getState().prompt('复制下面的内容', { value: text, multiline: true });
+  }
+}
 
 export function ChatView({ convId, wide }: { convId: string; wide?: boolean }) {
   const conv = useChat((s) => s.conversations.find((c) => c.id === convId));
   const messages = useChat((s) => s.messages[convId]);
   const characters = useChat((s) => s.characters);
   const live = useChat((s) => s.live[convId]);
-  const settings = useSettings();
+  useChat((s) => s.agentTick);
+  const settings = useSettings(
+    useShallow((s) => ({ userName: s.userName, userAvatar: s.userAvatar, avatarEveryBubble: s.avatarEveryBubble, readReceipts: s.readReceipts, showThoughts: s.showThoughts, activePreset: s.activePreset, providers: s.providers, slot: s.slot, relayBase: s.relayBase })),
+  );
   const listenTogether = useSettings((s) => s.listenTogether);
   const hasTrack = usePlayer((s) => !!s.currentId);
-  const [limit, setLimit] = useState(PAGE);
-  const [menuMsg, setMenuMsg] = useState<Message | null>(null);
+  // 先只渲染最后 12 条，让推入动画第一帧尽快开始；动画结束后再补齐一页（v1.3 切页卡顿修复）
+  const [limit, setLimit] = useState(12);
+  useEffect(() => {
+    const t = setTimeout(() => setLimit((l) => Math.max(l, PAGE)), 650);
+    return () => clearTimeout(t);
+  }, []);
+  const [menu, setMenu] = useState<{ msg: Message; rect?: DOMRect } | null>(null);
   const [chatMenu, setChatMenu] = useState(false);
   const [drawer, setDrawer] = useState(false);
   const [toolsOpen, setToolsOpen] = useState(false);
   const [search, setSearch] = useState<string | null>(null);
   const [replyTo, setReplyTo] = useState<Message | null>(null);
+  const [editing, setEditing] = useState<Message | null>(null);
+  const [selecting, setSelecting] = useState<Set<string> | null>(null);
+  const [forward, setForward] = useState<Message[] | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
   const mountedAt = useRef(Date.now());
+  const draftTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     void useChat.getState().loadMessages(convId);
@@ -51,7 +82,8 @@ export function ChatView({ convId, wide }: { convId: string; wide?: boolean }) {
   const members = useMemo(() => (conv?.memberIds ?? []).map((id) => characters[id]).filter(Boolean), [conv, characters]);
   const main = members[0];
   const isGroup = conv?.kind === 'group';
-  const modelLabel = (main?.model || settings.slot().model || '未配置模型').trim();
+  const modelLabel = (main?.agent ? (main.agent.kind === 'relay' ? `中继 · ${relayStatus(main.id) === 'online' ? '在线' : '连接中'}` : '手动桥接') : main?.model || settings.slot().model || '未配置模型').trim();
+  const status = main && !isGroup ? statusLine(main.status) : '';
 
   const visible = useMemo(() => {
     const list = messages ?? [];
@@ -63,7 +95,7 @@ export function ChatView({ convId, wide }: { convId: string; wide?: boolean }) {
   useLayoutEffect(() => {
     const el = listRef.current;
     if (!el || !stick.current) return;
-    el.scrollTo({ top: el.scrollHeight, behavior: messages && messages.length > 0 && Date.now() - mountedAt.current > 600 ? 'smooth' : 'auto' });
+    el.scrollTo({ top: el.scrollHeight, behavior: messages && messages.length > 0 && Date.now() - mountedAt.current > 900 ? 'smooth' : 'auto' });
   }, [visible.length, live?.partial, live?.typing, live?.thinkingText ? 1 : 0, live?.tool?.active]);
 
   const toolCalls = useMemo(() => {
@@ -83,6 +115,8 @@ export function ChatView({ convId, wide }: { convId: string; wide?: boolean }) {
 
   if (!conv) return <div className="placeholder">会话不存在</div>;
 
+  const nameOf = (id: string) => (id === 'me' ? settings.userName : characters[id]?.name ?? '');
+
   const onScroll = () => {
     const el = listRef.current!;
     stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
@@ -95,26 +129,51 @@ export function ChatView({ convId, wide }: { convId: string; wide?: boolean }) {
     }
   };
 
-  const send = async (text: string) => {
+  const send = async (text: string, mentions?: string[]) => {
     stick.current = true;
-    const quote = replyTo ? { id: replyTo.id, text: replyTo.content, name: replyTo.senderId === 'me' ? settings.userName : characters[replyTo.senderId]?.name ?? '' } : undefined;
+    if (editing) {
+      await useChat.getState().updateMessage(editing.id, convId, { content: text, editedAt: Date.now() });
+      setEditing(null);
+      return;
+    }
+    if (isSingleEmoji(text) && !replyTo) {
+      await sendUserMessage(convId, { type: 'sticker', content: text.trim() });
+      return;
+    }
+    const quote = replyTo ? { id: replyTo.id, text: replyTo.content || '[附件]', name: nameOf(replyTo.senderId) } : undefined;
     setReplyTo(null);
-    if (quote) await sendUserMessage(convId, { type: 'text', content: text, quote });
+    if (quote || mentions) await sendUserMessage(convId, { type: 'text', content: text, quote, mentions });
     else await transport.send({ v: 1, op: 'message', room: convId, id: uid('m_'), from: 'me', type: 'text', content: text, ts: Date.now() });
   };
 
+  const sendFiles = async (files: File[]) => {
+    stick.current = true;
+    try {
+      const atts: Attachment[] = [];
+      for (const f of files) atts.push(await ingestFile(f));
+      const visual = atts.filter((a) => a.kind === 'image' || a.kind === 'video');
+      const others = atts.filter((a) => a.kind !== 'image' && a.kind !== 'video');
+      if (visual.length) await sendUserMessage(convId, { type: 'media', content: '', attachments: visual }, { reply: !others.length });
+      if (others.length) await sendUserMessage(convId, { type: 'file', content: others.map((a) => a.name).join('、'), attachments: others });
+    } catch (e) {
+      toast((e as Error).message, 'error');
+    }
+  };
+
+  const sendVoice = async (r: Recording) => {
+    stick.current = true;
+    const a = await ingestFile(r.blob, `语音-${new Date().toLocaleTimeString('zh-CN', { hour12: false })}.${/ogg/.test(r.mime) ? 'ogg' : /mp4/.test(r.mime) ? 'm4a' : 'webm'}`, { kind: 'audio', duration: r.duration, waveform: r.waveform });
+    const cfg = useSettings.getState().providerConfig(main?.model);
+    if (canTranscribe(cfg)) {
+      // 先转写再发出，模型就能“听懂”
+      const text = await transcribe(r.blob, cfg).catch(() => null);
+      if (text) a.transcript = text;
+    }
+    await sendUserMessage(convId, { type: 'voice', content: a.transcript ?? '', attachments: [a] });
+  };
+
   const onAction = async (a: TrayAction) => {
-    if (a === 'image') {
-      const [f] = await pickFiles('image/*');
-      if (!f) return;
-      try {
-        const img = await resizeImage(f, 1024, 0.82);
-        stick.current = true;
-        await sendUserMessage(convId, { type: 'image', content: '', image: img });
-      } catch (e) {
-        toast((e as Error).message, 'error');
-      }
-    } else if (a === 'music') {
+    if (a === 'music') {
       if (usePlayer.getState().currentId) {
         useSettings.getState().set({ listenTogether: true });
         await shareNowPlaying(convId, true);
@@ -128,7 +187,69 @@ export function ChatView({ convId, wide }: { convId: string; wide?: boolean }) {
       if (main) useUI.getState().push('call', { convId, characterId: main.id });
     } else if (a === 'stickers-manage') {
       useUI.getState().push('settings-chat', { focus: 'stickers' });
+    } else if (a === 'location') {
+      if (!navigator.geolocation) return toast('当前设备不支持定位', 'error');
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          const { latitude: la, longitude: lo } = pos.coords;
+          void sendUserMessage(convId, { type: 'text', content: `📍 我的位置：${la.toFixed(5)}, ${lo.toFixed(5)}\nhttps://uri.amap.com/marker?position=${lo},${la}` });
+        },
+        () => toast('没有获取到位置（请允许定位权限）', 'error'),
+        { timeout: 10000, maximumAge: 60000 },
+      );
+    } else if (a === 'schedule') {
+      const text = await useUI.getState().prompt('定时发送的内容', { multiline: true });
+      if (text?.trim()) await askSchedule(text.trim());
     }
+  };
+
+  const askSchedule = async (text: string) => {
+    const when = await useUI.getState().prompt('什么时候发？', { placeholder: '例如：21:30 / 明天 8:00 / 30分钟后', message: `「${text.slice(0, 30)}」` });
+    if (!when) return;
+    const at = parseWhen(when);
+    if (!at || at < Date.now()) return toast('没看懂这个时间', 'error');
+    await scheduleMessage(convId, text, at);
+    const d = new Date(at);
+    toast(`将在 ${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')} 发送 ⏰`, 'success');
+  };
+
+  const react = async (m: Message, e: string) => {
+    const r = { ...(m.reactions ?? {}) };
+    const ids = r[e] ?? [];
+    r[e] = ids.includes('me') ? ids.filter((x) => x !== 'me') : [...ids, 'me'];
+    await useChat.getState().updateMessage(m.id, convId, { reactions: r });
+  };
+
+  const saveMsg = async (m: Message) => {
+    await db.saved.put({ id: uid('sv_'), message: m, from: `${nameOf(m.senderId)} · ${isGroup ? conv.title : main?.name ?? ''}`, savedAt: Date.now() });
+    toast('已收藏 ✦', 'success');
+  };
+
+  const menuItems = (m: Message): MenuItem[] => {
+    const mine = m.senderId === 'me';
+    const items: MenuItem[] = [];
+    if (m.content) items.push({ icon: '⎘', label: '复制', act: () => void copy(m.content) });
+    items.push({ icon: '↩', label: '引用回复', act: () => setReplyTo(m) });
+    items.push({ icon: '↗', label: '转发', act: () => setForward([m]) });
+    items.push({ icon: '☆', label: '收藏', act: () => void saveMsg(m) });
+    const img = m.type === 'sticker' && m.image ? m.image : m.attachments?.find((a) => a.kind === 'image')?.thumb;
+    if (!mine && img) items.push({ icon: '★', label: '添加到表情', act: () => void addFavSticker(m.image ?? img, m.content || '收藏').then(() => toast('已添加到收藏表情 ✦')) });
+    if (mine && m.type === 'text' && !m.recalled) items.push({ icon: '✎', label: '编辑', act: () => setEditing(m) });
+    if (mine && Date.now() - m.createdAt < 2 * 60 * 1000) items.push({ icon: '⟲', label: '撤回', act: () => void useChat.getState().updateMessage(m.id, convId, { recalled: true }) });
+    if (!mine && !main?.agent) items.push({ icon: '↻', label: '重新生成最后一轮', act: () => void regenerateLast(convId) });
+    if (!mine && characters[m.senderId])
+      items.push({
+        icon: '✦',
+        label: '收进记忆',
+        act: async () => {
+          const ch = characters[m.senderId];
+          await db.memories.put({ id: uid('mem_'), characterId: ch.id, kind: 'fact', content: `${ch.name}说过：“${m.content}”`, createdAt: Date.now(), updatedAt: Date.now() });
+          toast('已收进记忆 ✦');
+        },
+      });
+    items.push({ icon: '☑', label: '多选', act: () => setSelecting(new Set([m.id])) });
+    items.push({ icon: '✕', label: '删除', danger: true, act: () => void useChat.getState().deleteMessage(m.id, convId) });
+    return items;
   };
 
   // 分组：连续同一发送者为一组；超过 10 分钟显示时间分隔
@@ -164,65 +285,106 @@ export function ChatView({ convId, wide }: { convId: string; wide?: boolean }) {
         tail={lastOfGroup}
         receipt={receipt}
         animateIn={m.createdAt > mountedAt.current}
-        onMenu={setMenuMsg}
-        onAvatar={(mm) => mm.senderId !== 'me' && characters[mm.senderId] && void nudge(convId, mm.senderId)}
+        onMenu={(mm, rect) => setMenu({ msg: mm, rect })}
+        onAvatar={(mm) => mm.senderId !== 'me' && characters[mm.senderId] && useUI.getState().push('character-edit', { id: mm.senderId })}
+        onAvatarDouble={(mm) => mm.senderId !== 'me' && characters[mm.senderId] && void nudge(convId, mm.senderId)}
         onRetry={() => void regenerateLast(convId)}
         highlight={search ?? undefined}
+        onSwipeReply={(mm) => setReplyTo(mm)}
+        onReact={(mm, e) => void react(mm, e)}
+        selecting={!!selecting}
+        selected={selecting?.has(m.id)}
+        onToggleSelect={(mm) =>
+          setSelecting((s) => {
+            const n = new Set(s);
+            if (n.has(mm.id)) n.delete(mm.id);
+            else n.add(mm.id);
+            return n;
+          })
+        }
+        onRecallEdit={(mm) => setEditing({ ...mm, recalled: false })}
       />,
     );
   });
 
   const liveSender = live ? characters[live.senderId] : undefined;
+  const selectedMsgs = selecting ? (messages ?? []).filter((m) => selecting.has(m.id)) : [];
+  const openFrom = useUI.getState().openFrom;
 
   return (
     <div className="page chat-page">
       <div className="chat-header">
-        {!wide && (
-          <Tap className="icon-btn" scale={0.85} onClick={() => useUI.getState().pop()} aria-label="返回" style={{ marginLeft: -8, width: 30 }}>
-            <IBack />
-          </Tap>
-        )}
-        <Tap className="circle-btn" scale={0.88} onClick={() => setDrawer(true)} aria-label="主界面">
-          <ICloudFace />
-        </Tap>
-        <div className="who" onClick={() => main && !isGroup && useUI.getState().push('character-edit', { id: main.id })}>
-          {isGroup ? (
-            <div className="avatar-stack" style={{ width: 56, height: 56 }}>
-              {members.slice(0, 3).map((c, i) => (
-                <Avatar key={c.id} src={c.avatar} size={i === 0 ? 40 : 30} className="" />
-              ))}
+        {selecting ? (
+          <>
+            <Tap className="circle-btn" scale={0.88} onClick={() => setSelecting(null)} aria-label="取消多选">
+              <IClose />
+            </Tap>
+            <div className="who">
+              <span className="nm" style={{ fontSize: 18, fontFamily: 'var(--font)' }}>
+                已选 {selecting.size} 条
+              </span>
             </div>
-          ) : (
-            <motion.div whileTap={{ scale: 0.92 }}>
-              <Avatar src={main?.avatar} size={56} ring />
-            </motion.div>
-          )}
-          <div className="names">
-            <span className="nm">{isGroup ? conv.title : main?.name ?? conv.title}</span>
-            <span className="md">
-              <AnimatePresence mode="wait" initial={false}>
-                {live ? (
-                  <motion.span key="t" className="typing-text" initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }} transition={{ duration: 0.2 }}>
-                    {live.thinkingText && !live.thinkingDone ? `${liveSender?.name ?? ''} 正在思考…` : `${isGroup ? liveSender?.name + ' ' : ''}正在输入…`}
-                  </motion.span>
-                ) : (
-                  <motion.span key="m" initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }} transition={{ duration: 0.2 }} style={{ display: 'flex', alignItems: 'center', gap: 5, minWidth: 0 }}>
-                    {isGroup ? `${members.length + 1} 位成员` : modelLabel}
-                  </motion.span>
-                )}
-              </AnimatePresence>
-            </span>
-          </div>
-        </div>
-        <div className="pill-group">
-          <Tap className="icon-btn" scale={0.85} onClick={() => setSearch((s) => (s === null ? '' : null))} aria-label="搜索">
-            <ISearchFace />
-          </Tap>
-          <span className="sep" />
-          <Tap className="icon-btn" scale={0.85} onClick={() => setChatMenu(true)} aria-label="菜单">
-            <IBearFace />
-          </Tap>
-        </div>
+          </>
+        ) : (
+          <>
+            {!wide && (
+              <Tap className="icon-btn" scale={0.85} onClick={() => useUI.getState().pop()} aria-label="返回" style={{ marginLeft: -8, width: 30 }}>
+                <IBack />
+              </Tap>
+            )}
+            <Tap className="circle-btn" scale={0.88} onClick={() => setDrawer(true)} aria-label="主界面">
+              <ICloudFace />
+            </Tap>
+            <div className="who" onClick={() => main && !isGroup && useUI.getState().push('character-edit', { id: main.id })}>
+              {isGroup ? (
+                <div className="avatar-stack" style={{ width: 56, height: 56 }}>
+                  {members.slice(0, 3).map((c, i) => (
+                    <Avatar key={c.id} src={c.avatar} size={i === 0 ? 40 : 30} className="" />
+                  ))}
+                </div>
+              ) : (
+                // 共享元素：从会话列表的头像位置飞到标题栏（只动 transform）
+                <motion.div
+                  className="hdr-av"
+                  initial={openFrom ? { x: openFrom.x, y: openFrom.y, scale: openFrom.s } : false}
+                  animate={{ x: 0, y: 0, scale: 1 }}
+                  transition={{ type: 'spring', stiffness: 420, damping: 34 }}
+                  onAnimationComplete={() => useUI.setState({ openFrom: null })}
+                  whileTap={{ scale: 0.92 }}
+                >
+                  <Avatar src={main?.avatar} size={56} ring />
+                  {main?.status && <span className="st-dot">{main.status.emoji || '●'}</span>}
+                </motion.div>
+              )}
+              <div className="names">
+                <span className="nm">{isGroup ? conv.title : main?.name ?? conv.title}</span>
+                <span className="md">
+                  <AnimatePresence mode="wait" initial={false}>
+                    {live ? (
+                      <motion.span key="t" className="typing-text" initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }} transition={{ duration: 0.2 }}>
+                        {live.thinkingText && !live.thinkingDone ? `${liveSender?.name ?? ''} 正在思考…` : `${isGroup ? liveSender?.name + ' ' : ''}正在输入…`}
+                      </motion.span>
+                    ) : (
+                      <motion.span key="m" initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }} transition={{ duration: 0.2 }} style={{ display: 'flex', alignItems: 'center', gap: 5, minWidth: 0 }}>
+                        {conv.muted && '🔕 '}
+                        {isGroup ? `${members.length + 1} 位成员` : status || modelLabel}
+                      </motion.span>
+                    )}
+                  </AnimatePresence>
+                </span>
+              </div>
+            </div>
+            <div className="pill-group">
+              <Tap className="icon-btn" scale={0.85} onClick={() => setSearch((s) => (s === null ? '' : null))} aria-label="搜索">
+                <ISearchFace />
+              </Tap>
+              <span className="sep" />
+              <Tap className="icon-btn" scale={0.85} onClick={() => setChatMenu(true)} aria-label="菜单">
+                <IBearFace />
+              </Tap>
+            </div>
+          </>
+        )}
       </div>
 
       <AnimatePresence>
@@ -245,6 +407,7 @@ export function ChatView({ convId, wide }: { convId: string; wide?: boolean }) {
             查看更早的消息
           </button>
         )}
+        {messages && messages.length === 0 && !live && <div className="empty chat-empty">{main?.agent ? (main.agent.kind === 'relay' ? '把邀请提示词发给你的 Agent，它连上后会先打个招呼 ✦' : '用下面的「复制提示词」把聊天发给 Agent，再把它的回复粘贴回来') : '还没有消息，说点什么吧 ✦'}</div>}
         {rows}
         {search && visible.length === 0 && <div className="empty">没有找到相关消息</div>}
         {live && !search && (
@@ -261,77 +424,133 @@ export function ChatView({ convId, wide }: { convId: string; wide?: boolean }) {
         {!search && <ToolStatus tool={live?.tool} />}
       </div>
 
-      <Composer
-        onSend={send}
-        onKaomoji={(k) => {
-          stick.current = true;
-          void sendUserMessage(convId, { type: 'sticker', content: k });
-        }}
-        onSticker={(s) => {
-          stick.current = true;
-          void sendUserMessage(convId, { type: 'sticker', content: s.name, image: s.image });
-        }}
-        onAction={(a) => void onAction(a)}
-        onTyping={() => notifyTyping(convId)}
-        replyTo={replyTo}
-        replyName={replyTo ? (replyTo.senderId === 'me' ? settings.userName : characters[replyTo.senderId]?.name) : ''}
-        onCancelReply={() => setReplyTo(null)}
-      />
-
-      <Sheet open={!!menuMsg} onClose={() => setMenuMsg(null)}>
-        <div className="menu-list">
-          {menuMsg?.content && (
-            <button
-              onClick={() => {
-                void navigator.clipboard?.writeText(menuMsg.content).then(() => toast('已复制'), () => toast('复制失败', 'error'));
-                setMenuMsg(null);
-              }}
-            >
-              <span className="ico">⎘</span>复制
-            </button>
+      {main?.agent && !isGroup && !selecting && (
+        <div className="agent-bar">
+          {main.agent.kind === 'relay' ? (
+            <>
+              <span className={`ag-dot ${relayStatus(main.id)}`} />
+              <span className="ag-t">房间 {main.agent.room?.slice(0, 4)}…</span>
+              <button onClick={() => void copy(buildInvitePrompt({ base: main.agent!.base ?? settings.relayBase, code: main.agent!.room!, agentName: main.name, userName: settings.userName, persona: main.persona }), '邀请提示词已复制，发给你的 Agent 吧')}>复制邀请</button>
+            </>
+          ) : (
+            <>
+              <button onClick={() => void copy(bridgePromptFor(convId, main.id), '提示词已复制，粘贴给你的 Agent')}>复制提示词</button>
+              <button
+                onClick={async () => {
+                  const reply = await useUI.getState().prompt(`粘贴 ${main.name} 的回复`, { multiline: true, placeholder: '支持 <think>…</think>，换行会拆成多条气泡' });
+                  if (reply?.trim()) {
+                    stick.current = true;
+                    await deliverAgentReply(convId, main.id, reply);
+                  }
+                }}
+              >
+                粘贴回复
+              </button>
+            </>
           )}
+        </div>
+      )}
+
+      {selecting ? (
+        <div className="select-bar">
+          <button disabled={!selectedMsgs.length} onClick={() => setForward(selectedMsgs)}>
+            转发
+          </button>
           <button
-            onClick={() => {
-              setReplyTo(menuMsg);
-              setMenuMsg(null);
+            disabled={!selectedMsgs.length}
+            onClick={async () => {
+              for (const m of selectedMsgs) await saveMsg(m);
+              setSelecting(null);
             }}
           >
-            <span className="ico">❝</span>引用回复
+            收藏
           </button>
-          {menuMsg && menuMsg.senderId !== 'me' && (
-            <button
-              onClick={() => {
-                setMenuMsg(null);
-                void regenerateLast(convId);
-              }}
-            >
-              <span className="ico">↻</span>重新生成最后一轮
-            </button>
-          )}
-          {menuMsg && menuMsg.senderId !== 'me' && (
-            <button
-              onClick={async () => {
-                const m = menuMsg;
-                setMenuMsg(null);
-                const ch = characters[m.senderId];
-                if (!ch) return;
-                await db.memories.put({ id: uid('mem_'), characterId: ch.id, kind: 'fact', content: `${ch.name}说过：“${m.content}”`, createdAt: Date.now(), updatedAt: Date.now() });
-                toast('已收进记忆 ✦');
-              }}
-            >
-              <span className="ico">✦</span>收进记忆
-            </button>
-          )}
           <button
             className="danger"
+            disabled={!selectedMsgs.length}
             onClick={async () => {
-              const m = menuMsg!;
-              setMenuMsg(null);
-              await useChat.getState().deleteMessage(m.id, convId);
+              if (!(await useUI.getState().confirm(`删除 ${selectedMsgs.length} 条消息？`, undefined, true))) return;
+              for (const m of selectedMsgs) await useChat.getState().deleteMessage(m.id, convId);
+              setSelecting(null);
             }}
           >
-            <span className="ico">✕</span>删除
+            删除
           </button>
+        </div>
+      ) : (
+        <Composer
+          onSend={(t, mentions) => void send(t, mentions)}
+          onKaomoji={(k) => {
+            stick.current = true;
+            void sendUserMessage(convId, { type: 'sticker', content: k });
+          }}
+          onSticker={(s) => {
+            stick.current = true;
+            void sendUserMessage(convId, { type: 'sticker', content: s.name, image: s.image });
+          }}
+          onFiles={(f) => void sendFiles(f)}
+          onVoice={(r) => void sendVoice(r)}
+          onAction={(a) => void onAction(a)}
+          onTyping={() => notifyTyping(convId)}
+          replyTo={replyTo}
+          replyName={replyTo ? nameOf(replyTo.senderId) : ''}
+          onCancelReply={() => setReplyTo(null)}
+          editing={editing}
+          onCancelEdit={() => setEditing(null)}
+          draft={conv.draft}
+          onDraft={(t) => {
+            if (draftTimer.current) clearTimeout(draftTimer.current);
+            draftTimer.current = setTimeout(() => void useChat.getState().updateConversation(convId, { draft: t || undefined }), 400);
+          }}
+          members={isGroup ? members : undefined}
+          onSchedule={(t) => void askSchedule(t)}
+        />
+      )}
+
+      <MsgMenu
+        msg={menu?.msg ?? null}
+        rect={menu?.rect}
+        items={menu ? menuItems(menu.msg) : []}
+        onReact={(e) => {
+          if (menu) void react(menu.msg, e);
+          setMenu(null);
+        }}
+        onClose={() => setMenu(null)}
+        preview={
+          menu ? (
+            <div className={`bubble ${menu.msg.senderId === 'me' ? 'me' : 'ai'} mm-bubble`}>
+              <span>{menu.msg.content || (menu.msg.attachments?.length ? `[${menu.msg.attachments.length} 个附件]` : menu.msg.type === 'sticker' ? '[表情]' : '')}</span>
+            </div>
+          ) : null
+        }
+      />
+
+      <Sheet open={!!forward} onClose={() => setForward(null)} title="转发给">
+        <div className="menu-list">
+          {useChat.getState().conversations.map((c) => (
+            <button
+              key={c.id}
+              onClick={async () => {
+                const list = forward ?? [];
+                setForward(null);
+                setSelecting(null);
+                for (const m of list) {
+                  await sendUserMessage(
+                    c.id,
+                    { type: m.type === 'system' ? 'text' : m.type, content: m.content, image: m.image, attachments: m.attachments, music: m.music },
+                    { reply: false },
+                  );
+                  const msgs = useChat.getState().messages[c.id];
+                  const last = msgs?.[msgs.length - 1];
+                  if (last) await useChat.getState().updateMessage(last.id, c.id, { forwardedFrom: nameOf(m.senderId) });
+                }
+                toast(`已转发到「${c.kind === 'group' ? c.title : characters[c.memberIds[0]]?.name ?? c.title}」`, 'success');
+              }}
+            >
+              <span className="ico">{c.kind === 'group' ? '◎' : '○'}</span>
+              {c.kind === 'group' ? c.title : characters[c.memberIds[0]]?.name ?? c.title}
+            </button>
+          ))}
         </div>
       </Sheet>
 
@@ -349,7 +568,30 @@ export function ChatView({ convId, wide }: { convId: string; wide?: boolean }) {
             <span className="ico">♪</span>
             {listenTogether ? '关闭一起听' : '一起听歌'}
           </button>
-          {!isGroup && main && (
+          <button
+            onClick={() => {
+              setChatMenu(false);
+              void useChat.getState().updateConversation(convId, { pinned: !conv.pinned });
+              toast(conv.pinned ? '已取消置顶' : '已置顶');
+            }}
+          >
+            <span className="ico">⇡</span>
+            {conv.pinned ? '取消置顶' : '置顶聊天'}
+          </button>
+          <button
+            onClick={() => {
+              setChatMenu(false);
+              void useChat.getState().updateConversation(convId, { muted: !conv.muted });
+              toast(conv.muted ? '已关闭免打扰' : '已开启免打扰 🔕');
+            }}
+          >
+            <span className="ico">🔕</span>
+            {conv.muted ? '关闭免打扰' : '消息免打扰'}
+          </button>
+          <button onClick={() => { setChatMenu(false); setSelecting(new Set()); }}>
+            <span className="ico">☑</span>多选消息
+          </button>
+          {!isGroup && main && !main.agent && (
             <button onClick={() => { setChatMenu(false); useUI.getState().push('call', { convId, characterId: main.id }); }}>
               <span className="ico">☏</span>语音通话
             </button>
@@ -367,23 +609,27 @@ export function ChatView({ convId, wide }: { convId: string; wide?: boolean }) {
           <button onClick={() => { setChatMenu(false); setToolsOpen(true); }}>
             <span className="ico">⚙</span>工具调用日志
           </button>
-          <button onClick={() => { setChatMenu(false); requestReply(convId, '你想主动说点什么就说吧，像真人一样自然。'); }}>
-            <span className="ico">☁</span>让 TA 说点什么
-          </button>
-          <button
-            onClick={async () => {
-              setChatMenu(false);
-              toast('正在整理记忆…');
-              try {
-                const n = await extractMemory(convId, true);
-                toast(n ? `新记住了 ${n} 件事 ✦` : '没有发现新的事情', 'success');
-              } catch (e) {
-                toast((e as Error).message, 'error');
-              }
-            }}
-          >
-            <span className="ico">❀</span>立即整理记忆
-          </button>
+          {!main?.agent && (
+            <button onClick={() => { setChatMenu(false); requestReply(convId, '你想主动说点什么就说吧，像真人一样自然。'); }}>
+              <span className="ico">☁</span>让 TA 说点什么
+            </button>
+          )}
+          {!main?.agent && (
+            <button
+              onClick={async () => {
+                setChatMenu(false);
+                toast('正在整理记忆…');
+                try {
+                  const n = await extractMemory(convId, true);
+                  toast(n ? `新记住了 ${n} 件事 ✦` : '没有发现新的事情', 'success');
+                } catch (e) {
+                  toast((e as Error).message, 'error');
+                }
+              }}
+            >
+              <span className="ico">❀</span>立即整理记忆
+            </button>
+          )}
           <button onClick={() => { setChatMenu(false); useUI.getState().push('settings-appearance'); }}>
             <span className="ico">◐</span>主题与背景
           </button>

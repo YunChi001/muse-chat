@@ -1,5 +1,5 @@
 import Dexie, { type Table } from 'dexie';
-import type { Character, Conversation, DiaryEntry, KV, MemoryItem, Message, Reminder, Sticker, Track } from './types';
+import type { Character, Conversation, DiaryEntry, KV, MediaBlob, MemoryItem, Message, Reminder, SavedItem, ScheduledMsg, Sticker, Track } from './types';
 import { DEFAULT_CHARACTER } from './engine/prompt';
 import { splitBubbles } from './engine/bubbleSplitter';
 import { uid } from './lib/util';
@@ -14,6 +14,9 @@ export class MuseDB extends Dexie {
   kv!: Table<KV, string>;
   reminders!: Table<Reminder, string>;
   stickers!: Table<Sticker, string>;
+  media!: Table<MediaBlob, string>;
+  saved!: Table<SavedItem, string>;
+  scheduled!: Table<ScheduledMsg, string>;
 
   constructor() {
     super('muse-chat');
@@ -27,6 +30,13 @@ export class MuseDB extends Dexie {
       kv: 'key',
       reminders: 'id, at',
       stickers: 'id, name',
+    });
+    // v1.3：媒体二进制 / 收藏 / 定时发送；表情包按包与最近使用排序
+    this.version(2).stores({
+      stickers: 'id, name, pack, usedAt',
+      media: 'id, createdAt',
+      saved: 'id, savedAt',
+      scheduled: 'id, at',
     });
   }
 }

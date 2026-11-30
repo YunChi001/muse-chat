@@ -4,6 +4,7 @@ import { useChat } from '../store/chat';
 import { useUI } from '../store/ui';
 import { Avatar, Tap, listItem, listStagger } from '../components/ui';
 import { IPlus, IChevron, IUsers } from '../components/Icons';
+import { statusLine } from '../lib/status';
 
 export function Contacts({ onChat }: { onChat: (convId: string) => void }) {
   const charMap = useChat((s) => s.characters);
@@ -22,6 +23,14 @@ export function Contacts({ onChat }: { onChat: (convId: string) => void }) {
       </div>
       <div className="page-body">
         <motion.div variants={listStagger} initial="hidden" animate="show">
+          <motion.button variants={listItem} className="list-item invite-row" whileTap={{ scale: 0.98 }} onClick={() => useUI.getState().push('invite-agent')}>
+            <span className="circle-btn" style={{ boxShadow: 'none' }}>✦</span>
+            <div className="meta">
+              <div className="name">邀请 AI 加入</div>
+              <div className="preview">用邀请码 / 提示词让你自己的 Agent 进来聊天，无需 API Key</div>
+            </div>
+            <IChevron className="chev" />
+          </motion.button>
           <div className="section-title">
             <span className="en">Characters</span>角色
           </div>
@@ -33,8 +42,10 @@ export function Contacts({ onChat }: { onChat: (convId: string) => void }) {
                   <div className="row1">
                     <span className="name">{c.name}</span>
                     {c.builtin && <span className="tag">默认</span>}
+                    {c.agent && <span className="tag">Agent</span>}
+                    {statusLine(c.status) && <span className="st-chip">{statusLine(c.status)}</span>}
                   </div>
-                  <div className="preview">{c.relationship || c.persona.slice(0, 30)}</div>
+                  <div className="preview">{c.signature || c.relationship || c.persona.slice(0, 30)}</div>
                 </div>
                 <Tap className="btn sm primary" onClick={async () => onChat(await useChat.getState().openSingleChat(c.id))}>
                   聊天

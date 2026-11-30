@@ -15,7 +15,9 @@ export type RouteName =
   | 'network'
   | 'call'
   | 'profile'
-  | 'glass-studio';
+  | 'glass-studio'
+  | 'saved'
+  | 'invite-agent';
 
 export interface Route {
   name: RouteName;
@@ -47,6 +49,8 @@ interface UIStore {
   toasts: Toast[];
   dialog: DialogReq | null;
   ripple: { x: number; y: number; bg: string; seq: number } | null;
+  /** 共享元素过渡：会话列表头像相对标题栏头像的位移与缩放 */
+  openFrom: { x: number; y: number; s: number } | null;
   setTab: (t: Tab) => void;
   push: (name: RouteName, params?: Record<string, any>) => void;
   /** 平板双栏下从左栏打开：替换右栏内容 */
@@ -69,6 +73,7 @@ export const useUI = create<UIStore>((set, get) => ({
   toasts: [],
   dialog: null,
   ripple: null,
+  openFrom: null,
   setTab: (tab) => set({ tab }),
   push: (name, params) => set((s) => ({ stack: [...s.stack, { name, params, key: `${name}-${seq++}` }] })),
   open: (name, params) => set({ stack: [{ name, params, key: `${name}-${seq++}` }] }),

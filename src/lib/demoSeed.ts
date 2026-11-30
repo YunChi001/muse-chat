@@ -102,3 +102,34 @@ function demoCover(i: number): string {
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs><rect width="200" height="200" fill="url(#g)"/>${motif}</svg>`;
   return 'data:image/svg+xml;utf8,' + encodeURIComponent(svg);
 }
+
+/** v1.3 演示：媒体 / 语音 / 文件 / 贴纸 / 表情回应 / Agent（仅 ?demo=1&media=1，用于截图与冒烟测试） */
+export async function seedMediaDemo() {
+  const { ingestFile } = await import('./media');
+  const { builtinStickers } = await import('./stickerPacks');
+  const { createAgent } = await import('../engine/agents');
+  const convId = 'c_muse';
+  const chat = useChat.getState();
+  let t = Date.now() - 600000;
+  const add = (m: Partial<Message>) => chat.addMessage({ id: 'dm' + (t += 3000), convId, senderId: 'me', type: 'text', content: '', createdAt: t, status: 'read', ...m } as Message);
+  const blobOf = async (u: string) => (await fetch(u)).blob();
+  const imgs = [];
+  for (const n of ['sea', 'sunset', 'aurora']) imgs.push(await ingestFile(new File([await blobOf(`bg/${n}.webp`)], `${n}.webp`, { type: 'image/webp' })));
+  await add({ type: 'media', attachments: imgs });
+  await add({ senderId: 'muse', content: '哇 这几张好好看', reactions: { '❤️': ['me'] } });
+  // 合成一段 3 秒的提示音当语音
+  const sr = 8000, n = sr * 3, buf = new ArrayBuffer(44 + n * 2), v = new DataView(buf);
+  const w = (o: number, s: string) => [...s].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
+  w(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); w(8, 'WAVE'); w(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, sr, true); v.setUint32(28, sr * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, 'data'); v.setUint32(40, n * 2, true);
+  for (let i = 0; i < n; i++) v.setInt16(44 + i * 2, Math.sin(i / 6) * 9000 * Math.abs(Math.sin(i / 2400)), true);
+  const voice = await ingestFile(new Blob([buf], { type: 'audio/wav' }), '语音.wav', { kind: 'audio', duration: 3, waveform: Array.from({ length: 48 }, (_, i) => +(0.2 + 0.8 * Math.abs(Math.sin(i / 3.2))).toFixed(2)) });
+  await add({ type: 'voice', attachments: [voice] });
+  const file = await ingestFile(new File(['课程表 · 第 14 周'], '软件工程导论-期末复习.pdf', { type: 'application/pdf' }));
+  await add({ type: 'file', content: file.name, attachments: [file] });
+  const st = builtinStickers()[4];
+  await add({ senderId: 'muse', type: 'sticker', content: st.name, image: st.image });
+  await add({ type: 'sticker', content: '🥰' });
+  await add({ senderId: 'muse', content: '@忆忆 晚上一起复习吗', mentions: [] });
+  await useChat.getState().upsertCharacter({ ...useChat.getState().characters['muse'], signature: '今天也要好好吃饭', status: { kind: 'music', emoji: '🎧', text: '听歌中' } });
+  await createAgent({ name: 'Muse', avatar: 'preset:muse', kind: 'relay', room: 'demo2x7k9qmb4tz', base: 'https://ntfy.sh', noConnect: true });
+}

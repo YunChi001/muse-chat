@@ -5,6 +5,7 @@ import { App as CapApp } from '@capacitor/app';
 import { LocalNotifications } from '@capacitor/local-notifications';
 import './index.css';
 import './glass.css';
+import './v13.css';
 import App from './App';
 import { seedIfEmpty } from './db';
 import { useSettings } from './store/settings';
@@ -17,6 +18,8 @@ import { startReminderLoop } from './lib/notify';
 import { maybeAutoDiary } from './engine/autoDiary';
 import { startKeyboardWatcher } from './lib/keyboard';
 import { startMediaSession } from './music/mediaSession';
+import { startAgents } from './engine/agents';
+import { startScheduler } from './lib/scheduler';
 
 async function boot() {
   await useSettings.getState().load();
@@ -29,6 +32,10 @@ async function boot() {
     const { seedDemo } = await import('./lib/demoSeed');
     await seedDemo(q.get('theme') ?? undefined);
     applyTheme(useSettings.getState().theme);
+    if (q.get('media')) {
+      const { seedMediaDemo } = await import('./lib/demoSeed');
+      await seedMediaDemo().catch((e) => console.warn('media demo', e));
+    }
     const open = q.get('open');
     if (open) useUI.setState(open === 'chat' ? { stack: [{ name: 'chat', params: { convId: 'c_muse' }, key: 'demo-chat' }] } : { stack: [{ name: open as any, params: { characterId: 'muse' }, key: 'demo-' + open }] });
     const tab = q.get('tab');
@@ -52,6 +59,8 @@ async function boot() {
 
   startKeyboardWatcher();
   void startMediaSession();
+  startAgents();
+  startScheduler();
   startProactiveLoop();
   startListenTogetherWatcher();
   startReminderLoop((id) => (id ? useChat.getState().characters[id]?.name ?? '' : ''));

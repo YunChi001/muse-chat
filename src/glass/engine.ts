@@ -152,7 +152,6 @@ function clearAll() {
 
 /** 立刻按当前位置计算一次（视口内元素） */
 export function updateRims() {
-  timer = null;
   if (!enabled || !luma) return;
   const vw = window.innerWidth, vh = window.innerHeight;
   const els = document.querySelectorAll<HTMLElement>(RIM_SELECTOR);
@@ -182,7 +181,14 @@ export const rimStats = () => ({ enabled, elements: lastCount });
 export function scheduleRims(delay = 140) {
   if (!enabled) return;
   if (timer) clearTimeout(timer);
-  timer = setTimeout(updateRims, delay);
+  timer = setTimeout(() => {
+    timer = null;
+    // 页面切换动画中不算（会强制布局、抢动画帧）；放到浏览器空闲时
+    if (document.documentElement.classList.contains('nav-anim')) return scheduleRims(200);
+    const ric = (window as any).requestIdleCallback as ((cb: () => void, o?: { timeout: number }) => number) | undefined;
+    if (ric) ric(updateRims, { timeout: 600 });
+    else updateRims();
+  }, delay);
 }
 
 function start() {

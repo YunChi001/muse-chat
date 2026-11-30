@@ -1,6 +1,6 @@
 // 核心数据模型 —— 所有持久化实体都在这里定义
 
-export type MsgType = 'text' | 'image' | 'sticker' | 'music' | 'system';
+export type MsgType = 'text' | 'image' | 'sticker' | 'music' | 'system' | 'media' | 'voice' | 'file';
 export type MsgStatus = 'sending' | 'sent' | 'read' | 'error';
 
 export interface Thought {
@@ -36,6 +36,37 @@ export interface MusicInfo {
   cover?: string;
 }
 
+/** v1.3 媒体附件：二进制存 IndexedDB（media 表），消息里只存元数据 + 小缩略图 */
+export interface Attachment {
+  id: string;
+  kind: 'image' | 'video' | 'audio' | 'file';
+  name: string;
+  mime: string;
+  size: number;
+  /** media 表的 key（本机）；中继/联机收到的远端附件用 url */
+  mediaId?: string;
+  url?: string;
+  /** 小缩略图 dataURL（图片 / 视频首帧，≤ 320px） */
+  thumb?: string;
+  width?: number;
+  height?: number;
+  /** 秒 */
+  duration?: number;
+  /** 语音波形（0–1，约 48 个点） */
+  waveform?: number[];
+  /** 语音转写（服务商支持时） */
+  transcript?: string;
+}
+
+export interface UserStatus {
+  /** online 在线 / busy 忙碌 / music 听歌中 / custom 自定义 */
+  kind: 'online' | 'busy' | 'music' | 'custom' | 'away';
+  emoji?: string;
+  text?: string;
+  /** 过期时间戳，过期后回到“在线” */
+  until?: number;
+}
+
 export interface Message {
   id: string;
   convId: string;
@@ -54,6 +85,18 @@ export interface Message {
   turnId?: string;
   /** 引用回复 */
   quote?: { id: string; text: string; name: string };
+  /** v1.3 媒体附件（type = media / voice / file） */
+  attachments?: Attachment[];
+  /** 撤回 */
+  recalled?: boolean;
+  /** 编辑时间 */
+  editedAt?: number;
+  /** 表情回应：emoji → 发送者 id 列表 */
+  reactions?: Record<string, string[]>;
+  /** 转发来源 */
+  forwardedFrom?: string;
+  /** 群聊 @ 的角色 id */
+  mentions?: string[];
 }
 
 export interface Character {
@@ -72,6 +115,26 @@ export interface Character {
   createdAt: number;
   /** 小屋好感度 */
   affection?: number;
+  /** v1.3 个性签名 */
+  signature?: string;
+  /** v1.3 状态（AI 可用 <status> 标签自己改） */
+  status?: UserStatus;
+  /** v1.3 通过邀请码/手动桥接加入的外部 Agent（不需要 API Key） */
+  agent?: AgentLink;
+}
+
+export interface AgentLink {
+  kind: 'relay' | 'manual';
+  /** 房间码（随机密钥） */
+  room?: string;
+  /** 中继服务器，默认 https://ntfy.sh */
+  base?: string;
+  /** 已收到的最后一条中继消息 id（断线重连从这里继续） */
+  since?: string;
+  /** 已经发给 Agent 的最后一条消息时间 */
+  sentUpTo?: number;
+  joinedAt?: number;
+  lastSeen?: number;
 }
 
 export interface Conversation {
@@ -86,6 +149,10 @@ export interface Conversation {
   background?: string;
   /** 记忆提取进度：上次提取到的消息时间 */
   memoryCursor?: number;
+  /** v1.3 免打扰 */
+  muted?: boolean;
+  /** v1.3 草稿 */
+  draft?: string;
 }
 
 export interface MemoryItem {
@@ -154,4 +221,35 @@ export interface Sticker {
   name: string;
   image: string;
   createdAt: number;
+  /** v1.3 所属表情包（空 = 我的表情） */
+  pack?: string;
+  tags?: string[];
+  fav?: boolean;
+  usedAt?: number;
+}
+
+/** v1.3 媒体二进制 */
+export interface MediaBlob {
+  id: string;
+  blob: Blob;
+  mime: string;
+  name: string;
+  size: number;
+  createdAt: number;
+}
+
+/** v1.3 收藏的消息 */
+export interface SavedItem {
+  id: string;
+  message: Message;
+  from: string;
+  savedAt: number;
+}
+
+/** v1.3 定时发送 */
+export interface ScheduledMsg {
+  id: string;
+  convId: string;
+  content: string;
+  at: number;
 }

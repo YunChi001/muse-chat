@@ -102,11 +102,14 @@ export async function resizeImage(file: Blob, maxSide = 1280, quality = 0.85, sq
 }
 
 /** 打开系统文件选择器 */
-export function pickFiles(accept: string, multiple = false): Promise<File[]> {
+export function pickFiles(accept: string, multiple = false, capture?: string): Promise<File[]> {
   return new Promise((resolve) => {
     const input = document.createElement('input');
     input.type = 'file';
-    input.accept = accept;
+    // “任意格式”不设 accept（部分安卓文件选择器对 */* 只显示媒体）
+    if (accept && accept !== '*/*') input.accept = accept;
+    // 拍照 / 录像：capture 让 Capacitor 的文件选择器直接调起系统相机
+    if (capture) input.setAttribute('capture', capture);
     input.multiple = multiple;
     input.style.display = 'none';
     document.body.appendChild(input);
