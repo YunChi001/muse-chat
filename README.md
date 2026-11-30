@@ -7,7 +7,7 @@
 [![Release](https://img.shields.io/github/v/release/YunChi001/muse-chat)](https://github.com/YunChi001/muse-chat/releases/latest)
 ![License](https://img.shields.io/badge/license-MIT-blue)
 
-**下载安装：** 到 [Releases](https://github.com/YunChi001/muse-chat/releases/latest) 下载 `MuseChat-v1.1.0.apk`，在手机上打开安装（需允许“安装未知来源应用”）。支持 Android 7.0+，手机与平板通用。
+**下载安装：** 到 [Releases](https://github.com/YunChi001/muse-chat/releases/latest) 下载 `MuseChat-v1.3.0.apk`，在手机上打开安装（需允许“安装未知来源应用”）。支持 Android 7.0+，手机与平板通用。
 
 ---
 
@@ -25,6 +25,12 @@
 |---|---|---|---|
 | ![](docs/screenshots/09-myself.png) | ![](docs/screenshots/10-journey.png) | ![](docs/screenshots/05-music-deck-night.png) | ![](docs/screenshots/14-custom-photo.png) |
 
+v1.3 玻璃工坊 / 媒体聊天 / Agent 邀请：
+
+| 玻璃工坊（极光背景） | 图片 · 语音 · 表情 · 引用 | 邀请 Agent |
+|---|---|---|
+| ![](docs/screenshots/16-glass-studio.png) | ![](docs/screenshots/17-chat-media.png) | ![](docs/screenshots/18-agent-invite.png) |
+
 v1.1 玻璃材质与参考对照（左参考 / 右 Muse）：
 
 ![](docs/screenshots/15-glass-vs-reference.png)
@@ -37,6 +43,15 @@ v1.1 玻璃材质与参考对照（左参考 / 右 Muse）：
 ---
 
 ## 功能
+
+### ✨ v1.3 新增
+- **玻璃工坊**（我 → 外观 → 玻璃工坊）：模糊 / 饱和 / 透光 / 边光 / 边线 / 折射 / 圆角 七个滑杆实时预览；**自适应边光**按背景亮度自动调强弱；**SVG 折射**让玻璃边缘扭曲背景；5 张新背景照片 + 渐变 + 相册自选，作为全局背景，与配色主题独立。
+- **邀请你的 Agent**：给不能配置 API Key 的个人 Agent 生成房间码和中文邀请提示词，经免费 ntfy 中继聊天（可自建）；Agent 不能上网时用“手动桥接”复制粘贴。可拉进群聊。
+- **媒体消息**：相册多图 / 视频、任意文件、按住说话语音（波形）、表情包面板（动态“团子”贴纸、emoji、颜文字、收藏）。
+- **个人资料**：头像裁剪、个性签名、状态（在线 / 忙碌 / 听歌中 / 自定义）。
+- **微信 / TG / QQ 风格**：引用回复、右滑回复、撤回、编辑、转发、置顶、免打扰、会话分组、收藏、定时发送、表情回应，以及 TG 风格弹性动效。
+- **系统媒体通知**：放歌时通知栏 / 锁屏 / ColorOS 流体云显示封面与控制（替代 App 内的假灵动岛）。
+- **真机修复与性能**：OPPO/ColorOS 启动色带、键盘把输入栏顶飞、时间压头像；Android 默认轻量玻璃、切页只做 transform、进聊天先渲染最后 12 条。
 
 ### 🫧 玻璃材质（v1.1）
 - 全局磨砂玻璃：气泡、思考胶囊/卡片、头部按钮与胶囊、置顶音乐卡、输入栏、迷你播放器、Music Deck、Disc、设置卡片、联系人、弹层，全部是半透明 + 背景模糊 + 饱和。
@@ -108,7 +123,8 @@ React 19 + TypeScript + Vite 7  ──  Capacitor 8（Android WebView）
 │   ├─ sse.ts / http.ts / thinkParser.ts      SSE 解析、CORS 原生回退、<think> 分离
 │   └─ presets.ts / index.ts                  服务商预设、createProvider、测试连接
 ├─ src/engine/      拟人引擎：ReplyQueue 队列、StreamingSplitter 切气泡、延迟、提示词、动作标签、记忆、日记
-├─ src/transport/   Transport 抽象：LocalTransport（本机）/ WebSocketTransport（联机客户端桩）
+├─ src/transport/   Transport 抽象：LocalTransport（本机）/ WebSocketTransport（联机客户端桩）/ relay（v1.3 Agent 中继）
+├─ src/glass/       v1.3 玻璃工坊：参数、亮度图与自适应边光、折射滤镜、全局背景库
 ├─ src/store/       Zustand：settings / chat / ui（导航栈、弹层、返回键）
 ├─ src/music/       播放器、LRC、ID3、示例曲合成
 ├─ src/themes/      12 套主题 CSS 变量 + View Transitions 交叉淡化
@@ -170,7 +186,7 @@ interface Transport {
 |---|---|---|
 | `hello` | 客户端 → 服务器 | 自己的 `peer`、可选 `token` |
 | `join` / `leave` | 客户端 → 服务器 | 进入/离开房间 |
-| `message` | 双向 | `room, id, from, type(text/image/sticker/music/system), content, ts` |
+| `message` | 双向 | `room, id, from, type(text/image/sticker/music/system/media/voice/file), content, attachments?, quote?, ts` |
 | `typing` / `read` | 双向 | 正在输入 / 已读到哪条 |
 | `presence` | 服务器 → 客户端 | 房间里的成员 |
 | `ping` | 客户端 → 服务器 | 25s 心跳 |
@@ -179,6 +195,13 @@ interface Transport {
 - **别人的 AI**：AI 的拥有者客户端以 `ai:<owner>/<characterId>` 身份 `join` 房间，在**拥有者自己的设备上**运行 ChatEngine 生成回复再广播——模型 Key 永远不离开拥有者设备。
 - 现成的 `WebSocketTransport`（`src/transport/websocket.ts`）已实现握手、心跳与指数退避重连，服务器可以是任意 WebSocket 广播服务或 Supabase Realtime（每个 room 一个 channel，事件名即 `op`）。
 - 「联系人 → 联机」页可以填写服务器地址并测试连接。
+
+### 邀请不能配 API Key 的 Agent（v1.3）
+联系人 → 邀请 Agent：生成 16 位房间码 + 邀请提示词，发给你的 Agent。它只要会发 HTTP：
+- 轮询 `GET https://ntfy.sh/muse-<房间码>-in/json?poll=1&since=<上次 id>` 读你的消息；
+- `POST https://ntfy.sh/muse-<房间码>-out` 回复（换行 = 多条气泡，`<think>…</think>` = 思考块）。
+
+房间码就是密钥，公共中继是明文。完全不能上网的 Agent 用“手动桥接”。详见 [docs/PROTOCOL.md](docs/PROTOCOL.md) 第 6 节。
 
 ---
 
@@ -204,7 +227,12 @@ cd android && ./gradlew assembleRelease   # 需要 JDK 21 + Android SDK
 - 语音通话只有 TTS（TA 说话），没有语音识别，需要打字。
 - 联机只提供协议与客户端，没有官方服务器。
 - 后台主动消息受 Android 省电策略影响，App 被系统杀掉后不会再推送。
-- 参考图中的桌面小组件、灵动岛音乐胶囊、桌宠、工具调用状态条等尚未实现（见差距表）。
+- 参考图中的桌面小组件、桌宠尚未实现；Android 16 “实时更新（Live Update）”通知在路线图中。
+- Agent 中继消息为明文（端到端加密在路线图中）；ntfy.sh 公共服务消息约保留 12 小时、附件数小时。
+- SVG 折射只在 Chromium / Android WebView 生效，“轻量”玻璃档下关闭。
+- 撤回 / 编辑 / 表情回应只在本机生效，尚未通过联机协议同步。
+
+交接与开发说明见 [docs/HANDOFF.md](docs/HANDOFF.md)。
 
 ## 许可证
 
