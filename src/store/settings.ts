@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { kvGet, kvSet } from '../db';
 import { getPreset, type ProviderConfig } from '../providers';
 import type { InterruptMode } from '../engine/queue';
+import { clampTune, DEFAULT_TUNE, type GlassTune } from '../glass/tune';
 
 export type BubbleStyle = 'solid' | 'glass' | 'outline' | 'notail';
 /** 玻璃材质档位：auto 按设备性能在 full / lite 间选择 */
@@ -62,8 +63,14 @@ export interface Settings {
   ttsRate: number;
   /** 思考标记样式：pill “✦ Thinking 2.8s” / meta “↯ 思考 3 轮 2✿”（参考 93198 93204） */
   thoughtStyle: 'pill' | 'meta';
-  /** 灵动岛式音乐胶囊（参考 93198），关闭则用可拖动迷你播放器 */
-  musicIsland: boolean;
+  /** v1.3 玻璃工坊参数 */
+  glassTune: GlassTune;
+  /** 边光自适应：根据背景各处明暗实时调整边缘光 */
+  rimAdaptive: boolean;
+  /** 全局背景：'' 跟随主题；背景库 id；'custom' = 相册照片（bgImage） */
+  bgId: string;
+  /** Agent 中继服务器（ntfy 兼容），默认 https://ntfy.sh */
+  relayBase: string;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -91,7 +98,7 @@ export const DEFAULT_SETTINGS: Settings = {
   theme: 'lavender',
   bubbleStyle: 'glass',
   glass: 'auto',
-  settingsRev: 2,
+  settingsRev: 3,
   bubbleRadius: 24,
   fontSize: 15,
   bgImage: '',
@@ -107,7 +114,10 @@ export const DEFAULT_SETTINGS: Settings = {
   sense: true,
   ttsRate: 1,
   thoughtStyle: 'pill',
-  musicIsland: true,
+  glassTune: DEFAULT_TUNE,
+  rimAdaptive: true,
+  bgId: '',
+  relayBase: 'https://ntfy.sh',
 };
 
 interface SettingsStore extends Settings {
@@ -138,13 +148,22 @@ export function migrateSettings(saved: Partial<Settings>): Partial<Settings> {
     if (!out.bubbleStyle || out.bubbleStyle === 'solid') out.bubbleStyle = 'glass';
     out.settingsRev = 2;
   }
+  if ((out.settingsRev ?? 1) < 3) {
+    // v1.2 → v1.3：自定义聊天背景升级为“全局背景 · 相册照片”
+    if (out.bgImage && !out.bgId) out.bgId = 'custom';
+    out.settingsRev = 3;
+  }
+  out.glassTune = clampTune(out.glassTune as any);
+  delete (out as any).musicIsland;
   return out;
 }
 
 /** auto 档：低内存 / 少核设备、或不支持 backdrop-filter 时用轻量玻璃 */
-export function resolveGlass(mode: GlassMode, env: { cores?: number; memory?: number; backdrop?: boolean } = {}): 'full' | 'lite' | 'off' {
+export function resolveGlass(mode: GlassMode, env: { cores?: number; memory?: number; backdrop?: boolean; android?: boolean } = {}): 'full' | 'lite' | 'off' {
   if (mode !== 'auto') return mode;
   if (env.backdrop === false) return 'lite';
+  // v1.3：Android WebView 上大量 backdrop-filter 是掉帧主因（真机反馈），自动档一律走轻量；想要全玻璃可手动选
+  if (env.android) return 'lite';
   if ((env.memory && env.memory <= 3) || (env.cores && env.cores <= 4)) return 'lite';
   return 'full';
 }
@@ -163,6 +182,7 @@ export const useSettings = create<SettingsStore>((set, get) => ({
     set({ ...DEFAULT_SETTINGS, ...migrateSettings(saved), loaded: true });
   },
   set: (patch) => {
+    if (patch.glassTune) patch = { ...patch, glassTune: clampTune(patch.glassTune) };
     set(patch);
     persist(pickSettings(get()));
   },

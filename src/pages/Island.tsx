@@ -6,7 +6,7 @@ import { kvGet, kvSet } from '../db';
 import { complete } from '../engine/llm';
 import { validateConfig } from '../providers';
 import { DEFAULT_CHARACTER_ID } from '../engine/prompt';
-import { toast } from '../store/ui';
+import { toast, useUI } from '../store/ui';
 
 /* ================= 像素小岛（参考 93186：俯视角农场岛、小动物、名字牌、金币、聊天 HUD） ================= */
 
@@ -275,7 +275,20 @@ export function IslandPage() {
 
     let coinTimer = 2;
     let chatTimer = 12;
+    // v1.3 性能：被页面盖住 / App 在后台 / 画布不可见时彻底停掉 rAF 循环，恢复可见再继续
+    const paused = () => document.hidden || !c.isConnected || (useUI.getState().stack.length > 0 && !window.matchMedia('(min-width: 820px)').matches);
+    const resume = () => {
+      if (raf || paused()) return;
+      last = performance.now();
+      raf = requestAnimationFrame(draw);
+    };
+    const unsubUI = useUI.subscribe(() => setTimeout(resume, 320));
+    document.addEventListener('visibilitychange', resume);
     const draw = (now: number) => {
+      if (paused()) {
+        raf = 0;
+        return;
+      }
       if (!c.clientWidth || !c.clientHeight) {
         last = now;
         raf = requestAnimationFrame(draw);
@@ -537,6 +550,8 @@ export function IslandPage() {
     setTimeout(() => aiSay('我看到岛了！我现在是小螃蟹 ✦'), 1200);
     return () => {
       cancelAnimationFrame(raf);
+      unsubUI();
+      document.removeEventListener('visibilitychange', resume);
       window.removeEventListener('resize', resize);
       ro.disconnect();
       c.removeEventListener('pointerdown', tap);

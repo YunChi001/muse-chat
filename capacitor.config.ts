@@ -9,7 +9,9 @@ const config: CapacitorConfig = {
   },
   plugins: {
     SystemBars: { insetsHandling: 'css', initialViewportFitValueHint: 'cover' },
-    Keyboard: { resize: 'native', resizeOnFullScreen: true },
+    // 键盘：窗口 adjustResize + SystemBars 已经把 WebView 收缩到键盘上方，
+    // Keyboard 插件不再二次 resize（v1.2 两次收缩 = 输入栏被顶到屏幕最上方）
+    Keyboard: { resize: 'none' },
     CapacitorHttp: { enabled: false },
   },
 };

@@ -14,7 +14,8 @@ export type RouteName =
   | 'group-new'
   | 'network'
   | 'call'
-  | 'profile';
+  | 'profile'
+  | 'glass-studio';
 
 export interface Route {
   name: RouteName;

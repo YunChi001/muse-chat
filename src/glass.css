@@ -34,14 +34,14 @@ html:not([data-glass=off]):not(#_) :where(
   .carousel .cc, .vctrl button, .round-btn, .track-item.cur, .tray button .ico, .kaomoji-grid button, .sticker-grid button,
   .input, .select, .textarea, .mini-player, .mini-player .pp, .thought-pill, .thought-card,
   .bubble.ai, .bubble.me, .bubble.img, .call .state, .toast, .banner, .disc-stage, .sheet, .dialog, .drawer,
-  .home-menu .ic, .tabbar .tab-pill, .seg button .seg-pill, .together .cable svg, .send-btn, .fab, .btn.primary
+  .home-menu .ic, .tabbar .tab-pill, .seg button .seg-pill, .together .cable svg, .send-btn, .fab, .btn.primary, .gs-card, .media-bubble
 ) {
   --fill: var(--g-fill);
   background: var(--g-sheen), var(--g-grain), var(--fill);
   -webkit-backdrop-filter: blur(var(--g-blur)) saturate(var(--g-sat));
   backdrop-filter: blur(var(--g-blur)) saturate(var(--g-sat));
   border: 0;
-  box-shadow: var(--g-inner), var(--g-glow), var(--g-shadow);
+  box-shadow: var(--g-inner), var(--g-glow), var(--g-rim-glow, 0 0 0 0 transparent), var(--g-shadow);
 }
 
 /* 边缘光 —— 1px 渐变描边（mask 挖空内部），上、左最亮 */
@@ -51,7 +51,7 @@ html:not([data-glass=off]):not(#_) :where(
   .carousel .cc, .vctrl button, .round-btn, .track-item.cur, .tray button .ico, .kaomoji-grid button, .sticker-grid button,
   .input, .select, .textarea, .mini-player, .mini-player .pp, .thought-pill, .thought-card,
   .bubble.ai, .bubble.me, .bubble.img, .call .state, .toast, .banner, .disc-stage, .sheet, .dialog, .drawer,
-  .home-menu .ic, .tabbar .tab-pill, .seg button .seg-pill, .send-btn, .fab, .btn.primary
+  .home-menu .ic, .tabbar .tab-pill, .seg button .seg-pill, .send-btn, .fab, .btn.primary, .gs-card, .media-bubble
 )::after {
   content: '';
   position: absolute;
@@ -61,7 +61,7 @@ html:not([data-glass=off]):not(#_) :where(
   pointer-events: none;
   z-index: 2;
   background:
-    linear-gradient(180deg, var(--g-rim-hi) 0%, var(--g-rim-mid) 26%, var(--g-rim-lo) 62%, var(--g-rim-bot, var(--g-rim-lo)) 100%),
+    linear-gradient(calc(var(--g-angle, 150deg) + 30deg), var(--g-rim-hi) 0%, var(--g-rim-mid) 26%, var(--g-rim-lo) 62%, var(--g-rim-bot, var(--g-rim-lo)) 100%),
     linear-gradient(90deg, var(--g-rim-left) 0%, transparent 38%);
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   -webkit-mask-composite: xor;
@@ -77,7 +77,7 @@ html:not([data-glass=off]):not(#_) :where(
 ) { position: relative; }
 
 /* 大卡片：液态玻璃高光（左上角一抹弧形镜面反射） */
-html:not([data-glass=off]):not(#_) :where(.card, .np-card, .thought-card, .disc-stage, .sheet, .dialog, .carousel .cc, .banner) {
+html:not([data-glass=off]):not(#_) :where(.card, .np-card, .thought-card, .disc-stage, .sheet, .dialog, .carousel .cc, .banner, .gs-card) {
   background: var(--g-specular), var(--g-sheen), var(--g-grain), var(--fill);
 }
 
@@ -160,23 +160,129 @@ html[data-glass=lite]:not(#_) :where(.list-item, .thought-pill, .thought-card, .
 }
 
 /* ---------- 长列表性能 ---------- */
-/* 屏幕外的消息行跳过布局/绘制（含其 backdrop 合成层）。
- * content-visibility 自带 paint containment，会裁掉气泡的柔光/投影，
- * 所以行内上下各留 12px 余量，再用负 margin 抵消（块级 margin 折叠后间距不变：18px / 连续 12px）。 */
-.msg-row { content-visibility: auto; contain-intrinsic-size: auto 88px; padding: 12px 0 18px; margin: -12px 0 0; }
-.msg-row.cont { margin-top: -18px; }
+/* v1.3：去掉 content-visibility（真机滚动时行进出视口会触发整行重新布局/重新合成，造成抖动），
+ * 改为消息分页（每页 80 条）+ 轻量档不做逐气泡模糊。 */
 .track-item { content-visibility: auto; contain-intrinsic-size: auto 66px; }
 
 /* 主题色板：照片缩略 + 玻璃小气泡 */
 .theme-swatch .mini-b { opacity: .82; box-shadow: inset 0 1px 0 rgba(255,255,255,.75), 0 2px 6px rgba(0,0,0,.08); }
 
-/* 自定义照片背景：照片细节多，玻璃更厚一点、模糊更大，保证文字可读 */
-.has-bg-image { --g-blur-sm: 18px; --g-blur: 24px; }
-html[data-dark=false] .has-bg-image { --g-thought: rgba(255,255,255,.58); --g-fill: rgba(255,255,255,.52); --g-ai: rgba(255,255,255,.70); --thought-text: #8e8a9e; }
-html[data-dark=true] .has-bg-image { --g-thought: rgba(20,20,22,.42); --g-fill: rgba(30,30,34,.40); --g-ai: rgba(40,40,44,.46); --g-me: rgba(70,70,74,.48); }
+/* 全局背景（照片/渐变）：玻璃加厚与模糊由 glass/tune.ts 推导（JS 写入根变量），这里只处理文字光晕 */
 /* 照片上直接落字（名字、时间、颜文字、标题）：加一圈柔光保证可读 */
 .has-bg-image :is(.chat-header .nm, .chat-header .md, .av-col .tm, .receipt, .time-sep, .bubble.sticker, .page-header h1, .page-header h2, .section-title, .deck-profile .nm, .deck-profile .mood, .np-head, .np-title, .lyrics p, .seek .times, .together + div) {
   text-shadow: 0 0 2px var(--photo-halo), 0 0 10px var(--photo-halo), 0 0 18px var(--photo-halo);
 }
 html[data-dark=false] .has-bg-image { --photo-halo: rgba(255,255,255,.9); }
 html[data-dark=true] .has-bg-image { --photo-halo: rgba(0,0,0,.75); }
+
+
+/* =====================================================================
+ * v1.3 玻璃工坊：可调参数 / 自适应边光 / 折射 / 圆角
+ * ===================================================================== */
+
+/* 自适应边光：引擎按背景各处亮度写入 --rt/--rl/--rr/--rb（只在滚动结束/换页后计算） */
+html[data-rim-adapt=on]:not([data-glass=off]):not(#_) [data-rim]::after {
+  background:
+    linear-gradient(180deg, var(--rt) 0%, transparent 46%, transparent 54%, var(--rb) 100%),
+    linear-gradient(90deg, var(--rl) 0%, transparent 42%, transparent 58%, var(--rr) 100%);
+}
+
+/* 圆角滑杆：卡片 / 弹层 / 大面板 */
+html:not(#_) :where(.card, .np-card, .thought-card, .dialog, .banner, .music-card, .gs-card, .disc-stage) { border-radius: calc(var(--g-radius, 26px) * var(--radius-scale, 1)); }
+html:not(#_) .sheet { border-radius: calc((var(--g-radius, 26px) + 4px) * var(--radius-scale, 1)) calc((var(--g-radius, 26px) + 4px) * var(--radius-scale, 1)) 0 0; }
+@media (min-width: 820px) { html:not(#_) .sheet { border-radius: calc((var(--g-radius, 26px) + 4px) * var(--radius-scale, 1)); } }
+
+/* 折射：SVG feDisplacementMap 作为 backdrop-filter 的第一步（只给少数大卡片，且仅全玻璃档） */
+html[data-glass=full][data-refract=on]:not(#_) :where(.gs-card, .card, .np-card, .dialog, .gs-sheet) {
+  -webkit-backdrop-filter: url(#mg-refract) blur(var(--g-blur)) saturate(var(--g-sat));
+  backdrop-filter: url(#mg-refract) blur(var(--g-blur)) saturate(var(--g-sat));
+}
+
+/* ---------- 轻量档（安卓默认）：实时模糊只留给固定的少数表面 ---------- */
+html[data-glass=lite]:not(#_) :where(
+  .circle-btn, .np-card, .music-card, .plus-btn, .card, .list-item, .search-bar, .seg, .chip, .btn, .reply-bar, .sys-msg span,
+  .load-more, .deck-chip, .deck-mini .pill, .deck-mini .pp, .carousel .cc, .vctrl button, .round-btn, .track-item.cur, .tray button .ico,
+  .kaomoji-grid button, .sticker-grid button, .input, .select, .textarea, .mini-player .pp, .thought-pill, .thought-card,
+  .bubble.ai, .bubble.me, .bubble.img, .call .state, .disc-stage, .home-menu .ic, .send-btn, .fab, .btn.primary, .gs-card, .media-bubble
+) {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+/* 轻量档：多元素的大投影换成很小的投影 */
+html[data-glass=lite]:not(#_) :where(.bubble.ai, .bubble.me, .bubble.img, .list-item, .thought-pill, .chip, .btn, .tray button .ico, .sys-msg span) {
+  box-shadow: var(--g-inner), 0 1px 3px rgba(0,0,0,.06);
+}
+html[data-glass=lite]:not(#_) :where(.card, .gs-card, .circle-btn, .np-card, .music-card) { --fill: var(--g-lite-fill); }
+html[data-glass=lite][data-dark=false]:not(#_) .gs-card { --fill: rgba(255,255,255,.62); }
+html[data-glass=lite][data-dark=true]:not(#_) .gs-card { --fill: rgba(30,30,36,.62); }
+/* 页面切换动画进行中：暂停实时模糊（滑动的整页不用每帧重算模糊），落定后恢复 */
+html.nav-anim[data-glass=lite]:not(#_) .layer.stacked :where(.pill-group, .input-pill) { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+
+/* ---------- 键盘打开：底部安全区归零、隐藏底部固定 UI ---------- */
+html.kb-open { --sab: 0px; }
+html.kb-open :is(.tabbar, .mini-player, .fab) { display: none !important; }
+.app { bottom: var(--kb, 0px); }
+
+/* ---------- 毛玻璃工坊页面（参考 93347） ---------- */
+.gs-page { position: relative; }
+.gs-header h2 { font-family: var(--font); font-size: 18px; letter-spacing: 3px; }
+.gs-preview { flex: 1; min-height: 0; overflow-y: auto; padding: 6px 16px 52vh; display: flex; flex-direction: column; gap: 16px; }
+.gs-card { position: relative; padding: 22px 22px 20px; color: var(--text); }
+html[data-bg-tone=dark] .gs-card { color: #fff; }
+html[data-bg-tone=dark][data-dark=false] .gs-card { color: var(--text); }
+.gs-k { font-size: 13px; letter-spacing: 3px; font-weight: 600; opacity: .9; }
+.gs-big { display: flex; align-items: baseline; gap: 18px; margin: 4px 0 8px; }
+.gs-big b { font-family: var(--serif); font-size: 58px; font-weight: 600; line-height: 1; letter-spacing: -1px; }
+.gs-big span { font-size: 24px; font-weight: 700; letter-spacing: 2px; }
+.gs-row { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 14px; letter-spacing: 1px; opacity: .92; }
+.gs-title { font-size: 26px; font-weight: 800; letter-spacing: 2px; margin: 8px 0 6px; }
+.gs-sub { font-size: 14px; letter-spacing: 1px; opacity: .82; margin-top: 4px; }
+.gs-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.gs-sheet { position: absolute; left: 10px; right: 10px; bottom: calc(var(--sab) + 8px); max-height: 54%; display: flex; flex-direction: column; z-index: 6; border-radius: calc(var(--g-radius, 26px) + 4px); padding: 14px 16px 10px; color: var(--text); }
+html[data-glass]:not([data-glass=off]):not(#_) .gs-sheet { --fill: var(--g-bar); background: var(--g-specular), var(--g-sheen), var(--g-grain), var(--fill); -webkit-backdrop-filter: blur(var(--g-blur-lg)) saturate(var(--g-sat)); backdrop-filter: blur(var(--g-blur-lg)) saturate(var(--g-sat)); box-shadow: var(--g-inner), var(--g-glow), var(--g-rim-glow, 0 0 0 0 transparent), var(--g-shadow); }
+html[data-glass]:not([data-glass=off]):not(#_) .gs-sheet::after { content: ''; position: absolute; inset: 0; border-radius: inherit; padding: var(--g-rim-w, 1px); pointer-events: none; background: linear-gradient(calc(var(--g-angle, 150deg) + 30deg), var(--g-rim-hi) 0%, var(--g-rim-mid) 26%, var(--g-rim-lo) 62%, var(--g-rim-bot, var(--g-rim-lo)) 100%), linear-gradient(90deg, var(--g-rim-left) 0%, transparent 38%); -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; }
+html[data-glass=off] .gs-sheet { background: var(--surface-strong); box-shadow: var(--shadow); }
+@media (min-width: 820px) { .gs-sheet { left: 50%; right: auto; width: min(560px, calc(100% - 40px)); transform: translateX(-50%); } .gs-preview { align-items: center; } .gs-card { width: min(560px, 100%); } }
+.gs-tabs { display: flex; align-items: center; gap: 6px; padding: 0 2px 10px; flex: none; }
+.gs-tabs button { padding: 9px 22px; border-radius: 22px; font-size: 16px; font-weight: 700; letter-spacing: 2px; opacity: .72; border: 1px solid transparent; }
+.gs-tabs button.on { opacity: 1; background: rgba(255,255,255,.14); border-color: rgba(255,255,255,.32); box-shadow: inset 0 1px 0 rgba(255,255,255,.25); }
+html[data-dark=false] .gs-tabs button.on { background: rgba(255,255,255,.5); border-color: rgba(255,255,255,.9); }
+.gs-cur { margin-left: 8px; font-size: 15px; letter-spacing: 1.5px; opacity: .8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.gs-body { overflow-y: auto; min-height: 0; padding: 4px 2px 6px; overscroll-behavior: contain; }
+.gs-grid { display: grid; grid-template-columns: 44px minmax(0, 1fr) 60px auto; align-items: center; column-gap: 12px; row-gap: 4px; }
+.gs-l { font-size: 15px; letter-spacing: 2px; opacity: .92; white-space: nowrap; grid-column: 1; }
+.gs-v { font-size: 14px; color: var(--g-val, #7cc6f2); text-align: right; font-variant-numeric: tabular-nums; grid-column: 3; letter-spacing: .5px; }
+html[data-dark=false]:not([data-bg-tone=dark]) .gs-v { --g-val: var(--accent); }
+.gs-range { grid-column: 2; height: 38px; margin: 0; }
+.gs-reset { grid-column: 4; grid-row: 1 / span 7; align-self: center; padding: 12px 18px; border-radius: 26px; font-size: 15px; letter-spacing: 2px; border: 1px solid rgba(255,255,255,.4); background: rgba(255,255,255,.06); white-space: nowrap; }
+html[data-dark=false] .gs-reset { border-color: rgba(120,110,160,.28); background: rgba(255,255,255,.36); }
+input[type=range].gs-range::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: linear-gradient(90deg, rgba(255,255,255,.62) var(--p, 50%), rgba(255,255,255,.22) var(--p, 50%)); }
+html[data-dark=false]:not([data-bg-tone=dark]) input[type=range].gs-range::-webkit-slider-runnable-track { background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 70%, #fff) var(--p, 50%), rgba(120,110,160,.18) var(--p, 50%)); }
+input[type=range].gs-range::-webkit-slider-thumb { width: 26px; height: 26px; margin-top: -10px; background: #fff; box-shadow: 0 2px 8px rgba(0,0,0,.28), inset 0 -1px 2px rgba(0,0,0,.08); }
+.gs-grid-bg { grid-template-columns: 44px minmax(0, 1fr) 60px; margin-top: 10px; }
+.gs-hint { font-size: 12px; opacity: .7; margin: 6px 2px 0; line-height: 1.6; }
+.gs-opt { display: flex; align-items: center; gap: 12px; padding: 12px 2px 4px; border-top: 1px solid rgba(255,255,255,.12); margin-top: 10px; }
+html[data-dark=false] .gs-opt { border-top-color: rgba(120,110,160,.14); }
+.gs-opt > div:first-child { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.gs-opt b { font-size: 14.5px; letter-spacing: 1.5px; }
+.gs-opt small { font-size: 11.5px; opacity: .68; line-height: 1.5; }
+.gs-seg { display: flex; gap: 2px; padding: 3px; border-radius: 16px; background: rgba(255,255,255,.1); flex: none; }
+.gs-seg button { padding: 6px 9px; border-radius: 13px; font-size: 12px; opacity: .7; }
+.gs-seg button.on { opacity: 1; background: rgba(255,255,255,.28); font-weight: 600; }
+html[data-dark=false] .gs-seg { background: rgba(120,110,160,.1); }
+html[data-dark=false] .gs-seg button.on { background: #fff; }
+.gs-group { font-size: 12.5px; letter-spacing: 3px; opacity: .7; margin: 12px 2px 8px; }
+.gs-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); gap: 10px; }
+.gs-tile { display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0; }
+.gs-thumb { position: relative; width: 100%; aspect-ratio: .7; border-radius: 16px; display: grid; place-items: center; background: rgba(255,255,255,.12); border: 1.5px solid rgba(255,255,255,.28); overflow: hidden; color: inherit; }
+.gs-tile.on .gs-thumb { border-color: #fff; box-shadow: 0 0 0 2px var(--accent), 0 6px 16px rgba(0,0,0,.18); }
+.gs-check { position: absolute; right: 6px; top: 6px; width: 20px; height: 20px; border-radius: 50%; background: var(--accent); color: var(--accent-text); display: grid; place-items: center; }
+.gs-check svg { width: 12px; height: 12px; }
+.gs-name { font-size: 12px; letter-spacing: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; opacity: .9; }
+
+/* 设置页“玻璃工坊”入口卡 */
+.gs-entry { display: flex; align-items: center; gap: 14px; padding: 14px 16px; width: 100%; text-align: left; }
+.gs-entry .gs-ico { width: 46px; height: 46px; border-radius: 16px; flex: none; background-size: cover; background-position: center; box-shadow: inset 0 0 0 1px rgba(255,255,255,.6); position: relative; overflow: hidden; }
+.gs-entry .gs-ico::after { content: ''; position: absolute; inset: 9px; border-radius: 9px; background: rgba(255,255,255,.28); backdrop-filter: blur(3px); box-shadow: inset 0 1px 0 rgba(255,255,255,.8); }
+.gs-entry b { display: block; font-size: 15px; letter-spacing: 1.5px; }
+.gs-entry small { display: block; font-size: 11.5px; color: var(--muted); margin-top: 3px; line-height: 1.5; }

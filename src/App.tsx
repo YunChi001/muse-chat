@@ -1,5 +1,5 @@
 import { AnimatePresence, motion, useDragControls } from 'framer-motion';
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { useUI, type Route, type Tab } from './store/ui';
 import { useChat } from './store/chat';
 import { resolveGlass, useSettings } from './store/settings';
@@ -8,17 +8,19 @@ import { ChatList } from './pages/ChatList';
 import { Contacts } from './pages/Contacts';
 import { MePage } from './pages/Me';
 import { ChatView } from './pages/ChatView';
-import { IslandPage } from './pages/Island';
 import { MomentsPage } from './pages/Moments';
 import { CharacterEdit } from './pages/CharacterEdit';
 import { MemoryPage } from './pages/MemoryPage';
 import { MusicPage } from './pages/MusicPage';
 import { SettingsModel, SettingsChat, SettingsAppearance, ProfilePage, BackupPage, AboutPage, NetworkPage } from './pages/Settings';
 import { GroupNew } from './pages/GroupNew';
+import { GlassStudio } from './pages/GlassStudio';
 import { CallPage } from './pages/CallPage';
 import { DialogHost, Toasts, Avatar } from './components/ui';
 import { MiniPlayer } from './components/MiniPlayer';
-import { MusicIsland } from './components/MusicIsland';
+import { applyTheme, setCustomBgDark } from './themes/themes';
+import { bgSource, buildLumaMap, configureRefraction, configureRims, scheduleRims } from './glass/engine';
+import { getTheme } from './themes/themes';
 import { IChat, IUsers, IHome, IFeather, IUser } from './components/Icons';
 import { useBanner } from './lib/notify';
 
@@ -29,6 +31,14 @@ const TABS: { id: Tab; label: string; icon: React.ReactNode }[] = [
   { id: 'moments', label: '动态', icon: <IFeather /> },
   { id: 'me', label: '我', icon: <IUser /> },
 ];
+
+/** 像素小岛按需加载（canvas 循环只在可见时运行） */
+const IslandPage = lazy(() => import('./pages/Island').then((m) => ({ default: m.IslandPage })));
+const IslandLazy = () => (
+  <Suspense fallback={<div className="page" />}>
+    <IslandPage />
+  </Suspense>
+);
 
 function useWide() {
   const q = '(min-width: 820px)';
@@ -90,7 +100,7 @@ function TabRoot({ wide }: { wide: boolean }) {
               </div>
             </div>
           ) : (
-            <IslandPage />
+            <IslandLazy />
           ))}
         {tab === 'moments' && <MomentsPage />}
         {tab === 'me' && <MePage />}
@@ -128,23 +138,37 @@ function RouteView({ route, wide }: { route: Route; wide: boolean }) {
       return <CallPage convId={p.convId} characterId={p.characterId} />;
     case 'profile':
       return <ProfilePage />;
+    case 'glass-studio':
+      return <GlassStudio />;
     default:
       return null;
   }
 }
 
-/** 堆叠页：从右侧滑入；左边缘右滑返回（iOS 式），下层页轻微视差 */
-function StackLayer({ route, wide, index, depth }: { route: Route; wide: boolean; index: number; depth: number }) {
+/**
+ * 堆叠页：从右侧滑入；左边缘右滑返回（iOS 式）。
+ * v1.3 性能：只动 transform；下层页不再做 -22% 视差（视差会让下层所有玻璃层每帧重算模糊）；
+ * will-change 只在动画进行中开启。
+ */
+function StackLayer({ route, wide, index }: { route: Route; wide: boolean; index: number; depth: number }) {
   const controls = useDragControls();
-  const covered = index < depth - 1;
+  const ref = useRef<HTMLDivElement>(null);
+  const setWill = (on: boolean) => {
+    if (ref.current) ref.current.style.willChange = on ? 'transform' : '';
+    document.documentElement.classList.toggle('nav-anim', on);
+    if (!on) scheduleRims(30);
+  };
   return (
     <motion.div
+      ref={ref}
       className="layer stacked"
       style={{ zIndex: 10 + index }}
       initial={wide && index === 0 ? { opacity: 0, x: 24 } : { x: '100%' }}
-      animate={{ x: covered && !wide ? '-22%' : 0, opacity: 1 }}
+      animate={{ x: 0, opacity: 1 }}
       exit={wide && index === 0 ? { opacity: 0, x: 24 } : { x: '100%' }}
-      transition={{ type: 'spring', stiffness: 360, damping: 40, mass: 0.9 }}
+      transition={{ type: 'tween', duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+      onAnimationStart={() => setWill(true)}
+      onAnimationComplete={() => setWill(false)}
       drag={wide && index === 0 ? false : 'x'}
       dragListener={false}
       dragControls={controls}
@@ -199,28 +223,62 @@ function Banner() {
 }
 
 function Background() {
+  const bgId = useSettings((s) => s.bgId);
   const bgImage = useSettings((s) => s.bgImage);
   const bgBlur = useSettings((s) => s.bgBlur);
   const bgDim = useSettings((s) => s.bgDim);
-  // 自定义照片同时提供给叠层页面（聊天/设置等）作底，保证玻璃下面始终是同一张照片
+  const src = bgSource(bgId, bgImage);
+  // 全局背景同时提供给叠层页面（聊天/设置等）作底，保证玻璃下面始终是同一张图
   useEffect(() => {
     const root = document.documentElement.style;
-    if (bgImage) {
-      root.setProperty('--user-photo', `url("${bgImage}")`);
+    if (src) {
+      root.setProperty('--user-photo', src);
       root.setProperty('--user-blur', `${bgBlur}px`);
       root.setProperty('--user-dim', String(bgDim));
     } else {
       root.removeProperty('--user-photo');
     }
-  }, [bgImage, bgBlur, bgDim]);
+  }, [src, bgBlur, bgDim]);
   return (
     <>
       <div className="bg-layer" />
-      {!bgImage && <div className="bg-decor" />}
-      {bgImage && <div className="bg-image" style={{ backgroundImage: `url(${bgImage})`, filter: bgBlur ? `blur(${bgBlur}px)` : undefined }} />}
-      {bgImage && <div className="bg-dim" style={{ opacity: bgDim }} />}
+      {!src && <div className="bg-decor" />}
+      {src && <div className="bg-image" style={{ backgroundImage: src, filter: bgBlur ? `blur(${bgBlur}px)` : undefined }} />}
+      {src && <div className="bg-dim" style={{ opacity: bgDim }} />}
     </>
   );
+}
+
+/** 玻璃参数 / 背景 / 主题变化 → 重新推导变量、重建亮度图、刷新边光与折射 */
+function useGlassEngine(glassResolved: 'full' | 'lite' | 'off') {
+  const theme = useSettings((s) => s.theme);
+  const tune = useSettings((s) => s.glassTune);
+  const bgId = useSettings((s) => s.bgId);
+  const bgImage = useSettings((s) => s.bgImage);
+  const bgDim = useSettings((s) => s.bgDim);
+  const rimAdaptive = useSettings((s) => s.rimAdaptive);
+  useEffect(() => {
+    applyTheme(theme);
+  }, [theme, tune, bgId, bgImage, bgDim]);
+  useEffect(() => {
+    configureRefraction(tune.refract, glassResolved);
+  }, [tune.refract, glassResolved]);
+  useEffect(() => {
+    const t = getTheme(theme);
+    let alive = true;
+    void buildLumaMap({ bgId, bgImage, bgDim, themePhoto: t.photo, themeVeil: t.veil, themeSolid: t.vars['--bg-solid'] }).then((m) => {
+      if (!alive || !m) return;
+      if (bgId === 'custom') {
+        const dark = m.average() < 0.45;
+        setCustomBgDark(dark);
+        applyTheme(theme);
+      }
+      configureRims({ enabled: rimAdaptive && glassResolved !== 'off', rim: tune.rim, angle: tune.angle });
+    });
+    return () => {
+      alive = false;
+    };
+  }, [theme, bgId, bgImage, bgDim, rimAdaptive, tune.rim, tune.angle, glassResolved]);
 }
 
 export default function App() {
@@ -230,16 +288,19 @@ export default function App() {
   const glassMode = useSettings((s) => s.glass);
   const fontSize = useSettings((s) => s.fontSize);
   const bubbleRadius = useSettings((s) => s.bubbleRadius);
-  const hasBg = useSettings((s) => !!s.bgImage);
-  const hasTrack = usePlayer((s) => !!s.currentId);
-  const musicIsland = useSettings((s) => s.musicIsland);
+  const hasBg = useSettings((s) => !!bgSource(s.bgId, s.bgImage));
+  const playing = usePlayer((s) => !!s.currentId && s.playing);
+  const [glassResolved, setGlassResolved] = useState<'full' | 'lite' | 'off'>('lite');
+  useGlassEngine(glassResolved);
 
   useEffect(() => {
     const root = document.documentElement;
     root.dataset.bubble = bubbleStyle;
     const nav = navigator as Navigator & { deviceMemory?: number };
     const backdrop = typeof CSS !== 'undefined' && !!CSS.supports && (CSS.supports('backdrop-filter', 'blur(1px)') || CSS.supports('-webkit-backdrop-filter', 'blur(1px)'));
-    root.dataset.glass = resolveGlass(glassMode, { cores: nav.hardwareConcurrency, memory: nav.deviceMemory, backdrop });
+    const g = resolveGlass(glassMode, { cores: nav.hardwareConcurrency, memory: nav.deviceMemory, backdrop, android: /Android/i.test(navigator.userAgent) });
+    root.dataset.glass = g;
+    setGlassResolved(g);
     root.style.setProperty('--fs', `${fontSize}px`);
   }, [bubbleStyle, fontSize, glassMode]);
   useEffect(() => {
@@ -266,7 +327,7 @@ export default function App() {
               <AnimatePresence initial={false}>
                 {stack.length === 0 && tab === 'home' && (
                   <motion.div key="island" className="layer" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
-                    <IslandPage />
+                    <IslandLazy />
                   </motion.div>
                 )}
                 {stack.length === 0 && tab !== 'home' && (
@@ -283,10 +344,10 @@ export default function App() {
           </div>
         ) : (
           <div className="phone">
-            <motion.div className="layer" animate={{ x: stack.length ? '-22%' : 0 }} transition={{ type: 'spring', stiffness: 360, damping: 40 }}>
+            <div className="layer base-layer" aria-hidden={stack.length > 0 || undefined}>
               <TabRoot wide={false} />
               <TabBar />
-            </motion.div>
+            </div>
             <AnimatePresence initial={false}>
               {stack.map((r, i) => (
                 <StackLayer key={r.key} route={r} wide={false} index={i} depth={stack.length} />
@@ -295,9 +356,9 @@ export default function App() {
           </div>
         )}
       </div>
-      {/* 迷你播放器只在主界面出现，避免遮挡设置/编辑页表单 */}
-      {hasTrack && !onMusic && stack.length === 0 && !musicIsland && <MiniPlayer />}
-      {musicIsland && <MusicIsland hidden={onMusic} />}
+      {/* v1.3：去掉 App 内“灵动岛”，系统层（通知栏 / 流体云 / 锁屏）由 MediaSession 接管；
+          App 内只在主界面、正在播放时显示可拖动迷你播放器 */}
+      {playing && !onMusic && stack.length === 0 && <MiniPlayer />}
       <Banner />
       <Toasts />
       <DialogHost />

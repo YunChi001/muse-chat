@@ -101,7 +101,7 @@ export const MessageItem = memo(function MessageItem(p: Props) {
 
   const anim = p.animateIn ? enter(me) : {};
   return (
-    <div className={`msg-row ${me ? 'me' : 'ai'}`} data-mid={msg.id}>
+    <div className={`msg-row ${me ? 'me' : 'ai'}${p.showAvatar && p.showTime ? ' with-tm' : ''}`} data-mid={msg.id}>
       <div className="av-col">
         {p.showAvatar ? (
           <>

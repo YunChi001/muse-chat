@@ -143,7 +143,9 @@ html[data-dark=true] .np-card { background: rgba(20,20,20,.55); border-color: rg
 /* AI 头像与气泡底部对齐（参考 93181/93177：思考胶囊在上方，头像贴着正文气泡） */
 .msg-row.ai { align-items: flex-end; }
 .msg-row.ai .av-col { position: relative; }
-.msg-row.ai .av-col .tm { position: absolute; top: calc(100% + 3px); }
+.msg-row.ai .av-col .tm { position: absolute; top: calc(100% + 4px); left: 50%; transform: translateX(-50%); line-height: 14px; }
+/* v1.3 真机修复：头像下方的时间（如“中午12:09”）不再压到下一条消息的头像——给带时间的行留出高度 */
+.msg-row.ai.with-tm { margin-bottom: 36px; }
 .msg-row.cont { margin-top: -6px; }
 .av-col { width: 44px; flex: none; display: flex; flex-direction: column; align-items: center; gap: 5px; }
 .av-col .avatar { width: 44px; height: 44px; }
@@ -609,33 +611,4 @@ html[data-glass=off] .tool-status { -webkit-backdrop-filter: none; backdrop-filt
 .tool-log p.bad { color: var(--danger); }
 .tool-log .tl-time { font-size: 10.5px; color: var(--muted); letter-spacing: 1.2px; margin-bottom: 2px; }
 
-/* ---------- v1.2：灵动岛音乐胶囊（参考 93198） ---------- */
-.music-island { position: fixed; z-index: 70; top: max(6px, calc(var(--sat) * .5 - 16px)); left: 50%; translate: -50% 0; background: #000; color: #fff; overflow: hidden; cursor: pointer; -webkit-tap-highlight-color: transparent; box-shadow: 0 10px 28px rgba(0,0,0,.30), inset 0 0 0 .5px rgba(255,255,255,.10); user-select: none; -webkit-user-select: none; }
-.isl-closed { display: flex; align-items: center; height: 32px; width: 140px; padding: 0 11px 0 5px; }
-.isl-gap { flex: 1; }
-.isl-cover { flex: none; width: 23px; height: 23px; border-radius: 50%; overflow: hidden; display: grid; place-items: center; background: #2a2a2e; color: #fff; font-size: 11px; box-shadow: 0 0 0 1px rgba(255,255,255,.12); padding: 0; }
-.isl-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.isl-cover.spin img { animation: spin 7s linear infinite; }
-.isl-cover.big { width: 54px; height: 54px; border-radius: 15px; }
-.isl-open { width: min(92vw, 360px); padding: 14px 16px 12px 14px; }
-.isl-row { display: flex; align-items: center; gap: 12px; }
-.isl-meta { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
-.isl-meta b { font-size: 14.5px; font-weight: 600; letter-spacing: .3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.isl-meta span { font-size: 12px; color: rgba(255,255,255,.58); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; letter-spacing: .5px; }
-.isl-ctrl { display: flex; align-items: center; gap: 6px; margin-top: 12px; }
-.isl-prog { flex: 1; height: 4px; border-radius: 2px; background: rgba(255,255,255,.2); overflow: hidden; margin-right: 6px; }
-.isl-prog i { display: block; height: 100%; border-radius: 2px; background: linear-gradient(90deg, rgba(255,255,255,.75), #fff); transition: width .4s linear; }
-.isl-ctrl button { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; color: #fff; background: rgba(255,255,255,.08); }
-.isl-ctrl button svg { width: 19px; height: 19px; }
-.isl-bars { display: inline-flex; align-items: center; gap: 2px; height: 14px; }
-.isl-bars i { width: 2.5px; height: 3px; border-radius: 2px; background: linear-gradient(180deg, #fff, rgba(255,255,255,.7)); transition: height .35s ease; }
-.isl-bars.md { height: 20px; gap: 2.5px; }
-.isl-bars.md i { width: 3px; }
-.isl-bars.on i { animation: islBar .8s ease-in-out infinite alternate; }
-.isl-bars.on i:nth-child(1) { animation-duration: .74s; }
-.isl-bars.on i:nth-child(2) { animation-duration: .56s; animation-delay: -.2s; }
-.isl-bars.on i:nth-child(3) { animation-duration: .88s; animation-delay: -.4s; }
-.isl-bars.on i:nth-child(4) { animation-duration: .62s; animation-delay: -.1s; }
-.isl-bars.on i:nth-child(5) { animation-duration: .8s; animation-delay: -.3s; }
-@keyframes islBar { 0% { height: 3px; } 100% { height: 100%; } }
 @media (prefers-reduced-motion: reduce) { .isl-bars.on i, .tool-status .sweep, .tool-status .dot, .isl-cover.spin img { animation: none; } }

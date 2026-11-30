@@ -32,6 +32,8 @@ export function Wave({ playing, width = 120, height = 30 }: { playing: boolean; 
         }
         ctx.stroke();
       }
+      // 暂停且波形已平复：停止循环（不再在后台空转）
+      if (!playing && Math.abs(amp - target) < 0.004) return;
       raf = requestAnimationFrame(draw);
     };
     draw();

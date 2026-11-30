@@ -342,9 +342,25 @@ export function SettingsAppearance() {
   const s = useSettings();
   return (
     <SubPage title="主题与背景" en="Themes">
+      <Card>
+        <Tap className="gs-entry" scale={0.98} onClick={() => useUI.getState().push('glass-studio')}>
+          <span className="gs-ico" style={{ backgroundImage: 'url(bg/aurora.webp)' }} />
+          <span style={{ flex: 1, minWidth: 0 }}>
+            <b>玻璃工坊</b>
+            <small>调模糊 / 饱和 / 透光 / 边光 / 边线 / 折射 / 圆角，切换全局背景</small>
+          </span>
+          <span className="muted" style={{ fontSize: 20 }}>›</span>
+        </Tap>
+      </Card>
       <Title en="Themes">主题</Title>
       <Card>
         <div className="theme-grid">
+          <motion.button className="theme-swatch gs-swatch" style={{ background: 'url(bg/aurora.webp) center / cover', color: '#fff' }} whileTap={{ scale: 0.94 }} onClick={() => useUI.getState().push('glass-studio')}>
+            <div className="mini-b" style={{ background: 'rgba(255,255,255,.35)' }} />
+            <div className="mini-b r" style={{ background: 'rgba(255,255,255,.22)' }} />
+            <div className="en">Glass</div>
+            <div className="nm">玻璃工坊 ✦</div>
+          </motion.button>
           {THEMES.map((t) => (
             <motion.button
               key={t.id}
@@ -403,9 +419,6 @@ export function SettingsAppearance() {
             ))}
           </div>
         </Row>
-        <Row label="灵动岛音乐胶囊" sub="放歌时顶部出现黑色胶囊，点一下展开控制；关闭则用悬浮迷你播放器">
-          <Switch on={s.musicIsland} onChange={(v) => s.set({ musicIsland: v })} />
-        </Row>
         <div className="field">
           <label>圆角 {s.bubbleRadius}px</label>
           <Slider value={s.bubbleRadius} min={4} max={30} onChange={(v) => s.set({ bubbleRadius: v })} />
@@ -415,7 +428,7 @@ export function SettingsAppearance() {
           <Slider value={s.fontSize} min={13} max={19} onChange={(v) => s.set({ fontSize: v })} />
         </div>
       </Card>
-      <Title en="Wallpaper">聊天背景</Title>
+      <Title en="Wallpaper">全局背景</Title>
       <Card>
         <div className="btn-row">
           <Tap
@@ -424,7 +437,7 @@ export function SettingsAppearance() {
               const [f] = await pickFiles('image/*');
               if (!f) return;
               try {
-                s.set({ bgImage: await resizeImage(f, 1600, 0.85) });
+                s.set({ bgImage: await resizeImage(f, 1600, 0.85), bgId: 'custom' });
               } catch (e) {
                 toast((e as Error).message, 'error');
               }
@@ -432,13 +445,16 @@ export function SettingsAppearance() {
           >
             从相册选择
           </Tap>
-          {s.bgImage && (
-            <Tap className="btn" onClick={() => s.set({ bgImage: '' })}>
+          <Tap className="btn" onClick={() => useUI.getState().push('glass-studio')}>
+            背景库
+          </Tap>
+          {s.bgId && (
+            <Tap className="btn" onClick={() => s.set({ bgId: '' })}>
               恢复主题背景
             </Tap>
           )}
         </div>
-        {s.bgImage && (
+        {s.bgId && (
           <>
             <div className="field">
               <label>模糊 {s.bgBlur}px</label>

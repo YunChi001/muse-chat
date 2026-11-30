@@ -2,7 +2,6 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { Capacitor } from '@capacitor/core';
 import { App as CapApp } from '@capacitor/app';
-import { Keyboard } from '@capacitor/keyboard';
 import { LocalNotifications } from '@capacitor/local-notifications';
 import './index.css';
 import './glass.css';
@@ -16,6 +15,8 @@ import { applyTheme } from './themes/themes';
 import { startListenTogetherWatcher, startProactiveLoop } from './engine/chatEngine';
 import { startReminderLoop } from './lib/notify';
 import { maybeAutoDiary } from './engine/autoDiary';
+import { startKeyboardWatcher } from './lib/keyboard';
+import { startMediaSession } from './music/mediaSession';
 
 async function boot() {
   await useSettings.getState().load();
@@ -49,6 +50,8 @@ async function boot() {
     </React.StrictMode>,
   );
 
+  startKeyboardWatcher();
+  void startMediaSession();
   startProactiveLoop();
   startListenTogetherWatcher();
   startReminderLoop((id) => (id ? useChat.getState().characters[id]?.name ?? '' : ''));
@@ -58,9 +61,6 @@ async function boot() {
     // Android 返回键：先关弹层，再退页面，最后最小化
     void CapApp.addListener('backButton', () => {
       if (!useUI.getState().back()) void CapApp.minimizeApp();
-    });
-    void Keyboard.addListener('keyboardDidShow', () => {
-      document.querySelectorAll('.msg-list').forEach((el) => (el.scrollTop = el.scrollHeight));
     });
     // 点击通知 → 打开对应会话
     void LocalNotifications.addListener('localNotificationActionPerformed', (a) => {

@@ -2,6 +2,12 @@
  * 主题系统。配色取自参考截图（docs/REFERENCE_ANALYSIS.md）。
  * 每个主题是一组 CSS 变量 + 可选的背景装饰（SVG）。
  */
+import { Capacitor, SystemBars, SystemBarsStyle } from '@capacitor/core';
+import { useSettings } from '../store/settings';
+import { deriveGlassVars, DEFAULT_TUNE } from '../glass/tune';
+import { getBg, CUSTOM_BG_ID } from '../glass/backgrounds';
+import { bgSource } from '../glass/engine';
+
 export interface Theme {
   id: string;
   name: string;
@@ -288,27 +294,49 @@ export function getTheme(id: string): Theme {
   return THEMES.find((t) => t.id === id) ?? THEMES[0];
 }
 
+let lastBarStyle = '';
+let customBgDark: boolean | null = null;
+/** 自定义相册背景的明暗由亮度图算出后回填 */
+export function setCustomBgDark(d: boolean) {
+  customBgDark = d;
+}
+
 export function applyTheme(id: string) {
   const t = getTheme(id);
   const root = document.documentElement;
-  const scene = t.photo
-    ? `${t.veil ?? 'linear-gradient(transparent,transparent)'}, url("${new URL(t.photo, document.baseURI).href}") center / cover no-repeat, ${t.vars['--bg']}`
-    : t.vars['--bg'];
+  const st = useSettings.getState();
+  const src = bgSource(st.bgId, st.bgImage);
+  const bg = st.bgId && st.bgId !== CUSTOM_BG_ID ? getBg(st.bgId) : undefined;
+  const bgDark = src ? (bg ? bg.dark : customBgDark ?? t.dark) : t.dark;
+  // 全局背景（与主题独立）：照片/渐变 + 暗化；否则用主题自己的照片场景
+  const scene = src
+    ? `linear-gradient(rgba(0,0,0,${st.bgDim}), rgba(0,0,0,${st.bgDim})), ${src} center / cover no-repeat, ${t.vars['--bg-solid']}`
+    : t.photo
+      ? `${t.veil ?? 'linear-gradient(transparent,transparent)'}, url("${new URL(t.photo, document.baseURI).href}") center / cover no-repeat, ${t.vars['--bg']}`
+      : t.vars['--bg'];
+  const themeGlass: Record<string, string> = { ...(t.dark ? GLASS_DARK : GLASS_LIGHT), ...(t.glass ?? {}) };
   const vars: Record<string, string> = {
     ...BASE,
     '--bubble-ai-solid': t.vars['--bubble-ai'],
-    ...(t.dark ? GLASS_DARK : GLASS_LIGHT),
+    ...themeGlass,
     ...t.vars,
-    ...(t.glass ?? {}),
+    ...deriveGlassVars(themeGlass, st.glassTune ?? DEFAULT_TUNE, { dark: t.dark, customBg: !!src, bgDark }),
     '--decor': t.decor ?? 'none',
     '--scene': scene,
   };
   for (const [k, v] of Object.entries(vars)) root.style.setProperty(k, v);
   root.dataset.theme = t.id;
   root.dataset.dark = String(t.dark);
-  root.dataset.photo = String(!!t.photo);
+  root.dataset.photo = String(!!t.photo || !!src);
+  root.dataset.bgTone = bgDark ? 'dark' : 'light';
   root.style.colorScheme = t.dark ? 'dark' : 'light';
   document.querySelector('meta[name=theme-color]')?.setAttribute('content', t.vars['--bg-solid']);
+  // 状态栏透明（edge-to-edge），只切换图标深浅：背景暗 → 浅色图标
+  const barStyle = (src ? bgDark : t.dark) ? SystemBarsStyle.Dark : SystemBarsStyle.Light;
+  if (Capacitor.isNativePlatform() && barStyle !== lastBarStyle) {
+    lastBarStyle = barStyle;
+    void SystemBars.setStyle({ style: barStyle }).catch(() => {});
+  }
 }
 
 /**
