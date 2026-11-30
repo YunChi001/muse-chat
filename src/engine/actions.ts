@@ -67,3 +67,15 @@ export const ACTIONS_PROMPT = (stickers: string[]) =>
 - 设提醒/闹钟：<remind at="YYYY-MM-DD HH:mm">提醒内容</remind>（比如对方说要早起、要吃药、约好的事）
 - 记住重要的事：<remember>关于对方的一句事实</remember>
 - 拍一拍对方：<nudge/>${stickers.length ? `\n- 发表情包：<sticker>名字</sticker>，可用：${stickers.slice(0, 40).join('、')}` : ''}`;
+
+/* ---- 工具调用日志：动作 → 工具名 / 中文短标签 / 参数 JSON ---- */
+export const TOOL_NAMES: Record<Action['type'], string> = { remind: 'set_reminder', remember: 'remember', sticker: 'send_sticker', nudge: 'nudge' };
+export const TOOL_LABELS: Record<Action['type'], string> = { remind: '定提醒', remember: '记下来', sticker: '挑表情包', nudge: '拍一拍' };
+
+export function actionArgs(a: Action): string {
+  if (a.type === 'remind') return JSON.stringify({ at: new Date(a.at).toISOString(), title: a.title });
+  if (a.type === 'remember') return JSON.stringify({ content: a.content });
+  if (a.type === 'sticker') return JSON.stringify({ name: a.name });
+  return '{}';
+}
+

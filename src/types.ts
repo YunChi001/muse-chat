@@ -11,6 +11,22 @@ export interface Thought {
   source: 'reasoning' | 'tag';
   /** 工具/动作步骤，如 ♪ 听歌、⏰ 定提醒 */
   steps?: { icon: string; label: string }[];
+  /** 思考轮数：每执行一批工具后模型继续思考算一轮（参考 93198 “↯ 思考 3 轮”） */
+  rounds?: number;
+  /** 本轮的工具调用日志（tools 面板，参考 93196） */
+  tools?: ToolCall[];
+}
+
+export interface ToolCall {
+  /** 工具名，如 set_reminder / now_playing / device_sense */
+  name: string;
+  /** 中文短标签，用于状态条 “调用工具中 · 查岗、看位置” */
+  label: string;
+  /** JSON 字符串 */
+  args: string;
+  result: string;
+  ok: boolean;
+  at: number;
 }
 
 export interface MusicInfo {

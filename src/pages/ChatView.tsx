@@ -8,6 +8,7 @@ import type { Message } from '../types';
 import { MessageItem, LiveBubble } from '../components/MessageItem';
 import { Composer, type TrayAction } from '../components/Composer';
 import { NowPlayingCard } from '../components/Music';
+import { ToolStatus, ToolLog } from '../components/ToolStatus';
 import { Avatar, Sheet, Tap, Drawer } from '../components/ui';
 import { IBack, IBearFace, ICloudFace, ISearchFace, IClose } from '../components/Icons';
 import { HomeMenu } from './Me';
@@ -32,6 +33,7 @@ export function ChatView({ convId, wide }: { convId: string; wide?: boolean }) {
   const [menuMsg, setMenuMsg] = useState<Message | null>(null);
   const [chatMenu, setChatMenu] = useState(false);
   const [drawer, setDrawer] = useState(false);
+  const [toolsOpen, setToolsOpen] = useState(false);
   const [search, setSearch] = useState<string | null>(null);
   const [replyTo, setReplyTo] = useState<Message | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
@@ -62,7 +64,12 @@ export function ChatView({ convId, wide }: { convId: string; wide?: boolean }) {
     const el = listRef.current;
     if (!el || !stick.current) return;
     el.scrollTo({ top: el.scrollHeight, behavior: messages && messages.length > 0 && Date.now() - mountedAt.current > 600 ? 'smooth' : 'auto' });
-  }, [visible.length, live?.partial, live?.typing, live?.thinkingText ? 1 : 0]);
+  }, [visible.length, live?.partial, live?.typing, live?.thinkingText ? 1 : 0, live?.tool?.active]);
+
+  const toolCalls = useMemo(() => {
+    if (!toolsOpen) return [];
+    return (messages ?? []).flatMap((m) => m.thought?.tools ?? []).sort((a, b) => b.at - a.at).slice(0, 80);
+  }, [messages, toolsOpen]);
 
   // 键盘弹出时保持在底部
   useEffect(() => {
@@ -251,6 +258,7 @@ export function ChatView({ convId, wide }: { convId: string; wide?: boolean }) {
             showThought={settings.showThoughts}
           />
         )}
+        {!search && <ToolStatus tool={live?.tool} />}
       </div>
 
       <Composer
@@ -356,6 +364,9 @@ export function ChatView({ convId, wide }: { convId: string; wide?: boolean }) {
               <span className="ico">✎</span>角色设定
             </button>
           )}
+          <button onClick={() => { setChatMenu(false); setToolsOpen(true); }}>
+            <span className="ico">⚙</span>工具调用日志
+          </button>
           <button onClick={() => { setChatMenu(false); requestReply(convId, '你想主动说点什么就说吧，像真人一样自然。'); }}>
             <span className="ico">☁</span>让 TA 说点什么
           </button>
@@ -388,6 +399,12 @@ export function ChatView({ convId, wide }: { convId: string; wide?: boolean }) {
           >
             <span className="ico">✕</span>清空聊天记录
           </button>
+        </div>
+      </Sheet>
+
+      <Sheet open={toolsOpen} onClose={() => setToolsOpen(false)} scriptTitle="tools">
+        <div className="tools-panel">
+          {toolCalls.length ? <ToolLog calls={toolCalls} showTime /> : <div className="empty">还没有工具调用记录。TA 定提醒、记事情、听歌、看你那边的状态时都会记在这里。</div>}
         </div>
       </Sheet>
 

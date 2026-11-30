@@ -574,3 +574,68 @@ html[data-dark=true] .deck-mini .pill, html[data-dark=true] .deck-mini .pp { bac
 .np-head .script { font-size: 30px; }
 .np-head small { margin-top: 4px; font-size: 9.5px; letter-spacing: 3px; color: var(--muted); }
 .pane-right .hud { bottom: calc(var(--sab) + 24px); }
+
+/* ---------- v1.2：工具调用状态条（参考 93197） ---------- */
+.tool-status-row { padding: 0 0 16px 54px; }
+.tool-status { position: relative; overflow: hidden; display: inline-flex; align-items: center; gap: 9px; max-width: min(80%, 340px); min-width: 180px; padding: 10px 18px 10px 14px; border-radius: 15px; background: rgba(20,20,24,.64); color: rgba(255,255,255,.88); font-size: 11.5px; letter-spacing: 1.3px; font-family: var(--font); -webkit-backdrop-filter: blur(16px) saturate(1.5); backdrop-filter: blur(16px) saturate(1.5); box-shadow: inset 0 1px 0 rgba(255,255,255,.26), inset 0 0 0 1px rgba(255,255,255,.12), 0 8px 22px rgba(0,0,0,.16); }
+.tool-status::before { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; background: linear-gradient(180deg, rgba(255,255,255,.10), transparent 55%); }
+.tool-status .dot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: #fff; box-shadow: 0 0 8px rgba(255,255,255,.9); animation: tsPulse 1.15s ease-in-out infinite; }
+.tool-status.done .dot { animation: none; background: #a8ecb0; box-shadow: 0 0 8px rgba(168,236,176,.8); }
+.tool-status .ts-text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tool-status em { font-style: normal; opacity: .55; }
+.tool-status .sweep { position: absolute; inset: 0; pointer-events: none; background: linear-gradient(100deg, transparent 30%, rgba(255,255,255,.13) 50%, transparent 70%); transform: translateX(-100%); animation: tsSweep 2s cubic-bezier(.45,0,.25,1) infinite; }
+@keyframes tsPulse { 0%,100% { transform: scale(1); opacity: 1; } 50% { transform: scale(.55); opacity: .45; } }
+@keyframes tsSweep { 0% { transform: translateX(-100%); } 60%,100% { transform: translateX(100%); } }
+html[data-glass=off] .tool-status { -webkit-backdrop-filter: none; backdrop-filter: none; background: rgba(28,28,32,.92); }
+
+/* ---------- v1.2：简约思考标记 “↯ 思考 3 轮 2✿”（参考 93198 / 93204 / 93207） ---------- */
+.thought-pill.thought-meta { padding: 5px 11px 5px 9px; gap: 4px; font-size: 10.5px; letter-spacing: 1.2px; border-radius: 12px; }
+.thought-meta .bolt { width: 12px; height: 12px; color: var(--spark); margin-right: 2px; flex: none; }
+.thought-meta .tl-n { margin-left: 12px; display: inline-flex; align-items: center; gap: 1px; letter-spacing: 0; }
+.thought-meta .tl-n i { font-style: normal; color: var(--spark); font-size: 11px; }
+.thought-sub { display: flex; align-items: center; gap: 4px; margin: 5px 0 0 16px; font-size: 10.5px; letter-spacing: .6px; color: var(--thought-text); opacity: .85; font-family: var(--font); }
+.thought-sub i { font-style: normal; color: var(--spark); }
+.thought-lines .tools-link { display: inline-block; margin-top: 8px; font-size: 11.5px; color: var(--muted); letter-spacing: 1.2px; }
+
+/* ---------- v1.2：tools 工具调用日志（参考 93196） ---------- */
+.tools-panel { max-height: 62vh; overflow-y: auto; padding: 0 4px 12px; }
+.tools-panel .empty { font-size: 12.5px; color: var(--muted); line-height: 1.8; letter-spacing: 1px; padding: 18px 6px; text-align: center; }
+.tool-log { font-size: 12px; line-height: 1.8; letter-spacing: .03em; color: var(--text); }
+.thought-lines .tool-log { margin-top: 10px; padding-top: 6px; border-top: 1px dashed var(--border); }
+.tool-log .tl-item { padding: 8px 0 9px; border-bottom: 1px dashed var(--border); }
+.tool-log .tl-item:last-child { border-bottom: none; }
+.tool-log p { margin: 0; word-break: break-all; opacity: .9; }
+.tool-log p b { font-weight: 600; opacity: .9; }
+.tool-log p.bad { color: var(--danger); }
+.tool-log .tl-time { font-size: 10.5px; color: var(--muted); letter-spacing: 1.2px; margin-bottom: 2px; }
+
+/* ---------- v1.2：灵动岛音乐胶囊（参考 93198） ---------- */
+.music-island { position: fixed; z-index: 70; top: max(6px, calc(var(--sat) * .5 - 16px)); left: 50%; translate: -50% 0; background: #000; color: #fff; overflow: hidden; cursor: pointer; -webkit-tap-highlight-color: transparent; box-shadow: 0 10px 28px rgba(0,0,0,.30), inset 0 0 0 .5px rgba(255,255,255,.10); user-select: none; -webkit-user-select: none; }
+.isl-closed { display: flex; align-items: center; height: 32px; width: 140px; padding: 0 11px 0 5px; }
+.isl-gap { flex: 1; }
+.isl-cover { flex: none; width: 23px; height: 23px; border-radius: 50%; overflow: hidden; display: grid; place-items: center; background: #2a2a2e; color: #fff; font-size: 11px; box-shadow: 0 0 0 1px rgba(255,255,255,.12); padding: 0; }
+.isl-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.isl-cover.spin img { animation: spin 7s linear infinite; }
+.isl-cover.big { width: 54px; height: 54px; border-radius: 15px; }
+.isl-open { width: min(92vw, 360px); padding: 14px 16px 12px 14px; }
+.isl-row { display: flex; align-items: center; gap: 12px; }
+.isl-meta { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.isl-meta b { font-size: 14.5px; font-weight: 600; letter-spacing: .3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.isl-meta span { font-size: 12px; color: rgba(255,255,255,.58); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; letter-spacing: .5px; }
+.isl-ctrl { display: flex; align-items: center; gap: 6px; margin-top: 12px; }
+.isl-prog { flex: 1; height: 4px; border-radius: 2px; background: rgba(255,255,255,.2); overflow: hidden; margin-right: 6px; }
+.isl-prog i { display: block; height: 100%; border-radius: 2px; background: linear-gradient(90deg, rgba(255,255,255,.75), #fff); transition: width .4s linear; }
+.isl-ctrl button { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; color: #fff; background: rgba(255,255,255,.08); }
+.isl-ctrl button svg { width: 19px; height: 19px; }
+.isl-bars { display: inline-flex; align-items: center; gap: 2px; height: 14px; }
+.isl-bars i { width: 2.5px; height: 3px; border-radius: 2px; background: linear-gradient(180deg, #fff, rgba(255,255,255,.7)); transition: height .35s ease; }
+.isl-bars.md { height: 20px; gap: 2.5px; }
+.isl-bars.md i { width: 3px; }
+.isl-bars.on i { animation: islBar .8s ease-in-out infinite alternate; }
+.isl-bars.on i:nth-child(1) { animation-duration: .74s; }
+.isl-bars.on i:nth-child(2) { animation-duration: .56s; animation-delay: -.2s; }
+.isl-bars.on i:nth-child(3) { animation-duration: .88s; animation-delay: -.4s; }
+.isl-bars.on i:nth-child(4) { animation-duration: .62s; animation-delay: -.1s; }
+.isl-bars.on i:nth-child(5) { animation-duration: .8s; animation-delay: -.3s; }
+@keyframes islBar { 0% { height: 3px; } 100% { height: 100%; } }
+@media (prefers-reduced-motion: reduce) { .isl-bars.on i, .tool-status .sweep, .tool-status .dot, .isl-cover.spin img { animation: none; } }

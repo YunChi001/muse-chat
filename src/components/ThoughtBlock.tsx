@@ -4,6 +4,8 @@ import type { Thought } from '../types';
 import { fmtThinkDur, thoughtLines } from '../lib/format';
 import { ISpark } from './Icons';
 import { Sheet } from './ui';
+import { useSettings } from '../store/settings';
+import { ToolLog } from './ToolStatus';
 
 const Chevron = ({ open }: { open: boolean }) => (
   <motion.svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" animate={{ rotate: open ? 180 : 0 }} transition={{ type: 'spring', stiffness: 400, damping: 28 }}>
@@ -28,7 +30,18 @@ interface Props {
  * 可折叠思考块。折叠态是一枚白色药丸 “✦⁺₊Thinking 2.8s ⌄”，展开后药丸“长成”一张卡片（layout 动画），
  * 内心独白逐行排列；长按打开底部 “thinking” 面板查看全文（参考 93191）。
  */
+const EN_NUM = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
+export const toolsWord = (n: number) => `${EN_NUM[n] ?? n} tool${n === 1 ? '' : 's'}`;
+
+/** ↯ 闪电小标（参考 93198 “↯ 思考 3 轮”） */
+const Bolt = () => (
+  <svg className="bolt" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={1.4} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+    <path d="M9.6 1.8 4.2 9h3.6l-1.4 5.2L11.8 7H8.2l1.4-5.2Z" />
+  </svg>
+);
+
 export function ThoughtBlock({ thought, live }: Props) {
+  const style = useSettings((st) => st.thoughtStyle);
   const [open, setOpen] = useState(false);
   const [sheet, setSheet] = useState(false);
   const [now, setNow] = useState(Date.now());
@@ -47,12 +60,15 @@ export function ThoughtBlock({ thought, live }: Props) {
   const lines = thoughtLines(text);
   const steps = thought?.steps ?? [];
   const isLive = !!live && !live.done;
+  const tools = thought?.tools ?? [];
+  const rounds = thought?.rounds ?? 1;
+  const meta = style === 'meta';
 
   const onDown = () => {
     longPressed.current = false;
     pressTimer.current = setTimeout(() => {
       longPressed.current = true;
-      if (text) setSheet(true);
+      if (text || tools.length) setSheet(true);
     }, 480);
   };
   const onUp = () => {
@@ -60,15 +76,36 @@ export function ThoughtBlock({ thought, live }: Props) {
   };
   const onClick = () => {
     if (longPressed.current) return;
-    if (text || steps.length) setOpen((o) => !o);
+    if (text || steps.length || tools.length) setOpen((o) => !o);
   };
 
-  const pill = (
+  const metaPill = (
+    <>
+      <Bolt />
+      {isLive ? (
+        <span>思考中 {fmtThinkDur(ms)}</span>
+      ) : rounds > 1 || tools.length ? (
+        <>
+          <span>思考 {rounds} 轮</span>
+          {tools.length > 0 && (
+            <span className="tl-n">
+              {tools.length}
+              <i>✿</i>
+            </span>
+          )}
+        </>
+      ) : (
+        <span>已思考</span>
+      )}
+    </>
+  );
+
+  const pill = meta && !open ? metaPill : (
     <>
       <Sparkle live={isLive} />
       <span>{label}</span>
       <span style={{ marginLeft: 6 }}>{fmtThinkDur(ms)}</span>
-      {(text || steps.length > 0) && (
+      {(text || steps.length > 0 || tools.length > 0) && (
         <span className="cv">
           <Chevron open={open} />
         </span>
@@ -81,8 +118,8 @@ export function ThoughtBlock({ thought, live }: Props) {
       <motion.div
         layout
         transition={{ layout: { type: 'spring', stiffness: 420, damping: 36 } }}
-        className={open ? 'thought-card' : 'thought-pill'}
-        style={{ borderRadius: open ? 26 : 24 }}
+        className={open ? 'thought-card' : meta ? 'thought-pill thought-meta' : 'thought-pill'}
+        style={{ borderRadius: open ? 26 : meta ? 12 : 24 }}
         onPointerDown={onDown}
         onPointerUp={onUp}
         onPointerLeave={onUp}
@@ -113,6 +150,17 @@ export function ThoughtBlock({ thought, live }: Props) {
                   </motion.p>
                 ))}
                 {isLive && <span className="caret" />}
+                {tools.length > 0 && (
+                  <button
+                    className="tools-link"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setSheet(true);
+                    }}
+                  >
+                    tools · {toolsWord(tools.length)} ›
+                  </button>
+                )}
               </motion.div>
             </AnimatePresence>
           </>
@@ -122,6 +170,14 @@ export function ThoughtBlock({ thought, live }: Props) {
           </motion.span>
         )}
       </motion.div>
+      <AnimatePresence initial={false}>
+        {!meta && !open && tools.length > 0 && (
+          <motion.div className="thought-sub" initial={{ opacity: 0, y: -3 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.25 }}>
+            <i>✿</i>
+            {toolsWord(tools.length)}
+          </motion.div>
+        )}
+      </AnimatePresence>
       <Sheet open={sheet} onClose={() => setSheet(false)} scriptTitle="thinking">
         <div className="thought-lines" style={{ padding: '0 2px 10px', maxHeight: '60vh' }}>
           <div className="small muted" style={{ marginBottom: 8, letterSpacing: 2 }}>
@@ -136,6 +192,7 @@ export function ThoughtBlock({ thought, live }: Props) {
           {lines.map((l, i) => (
             <p key={i}>{l}</p>
           ))}
+          {tools.length > 0 && <ToolLog calls={tools} />}
         </div>
       </Sheet>
     </div>

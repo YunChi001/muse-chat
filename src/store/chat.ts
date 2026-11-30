@@ -15,6 +15,8 @@ export interface LiveTyping {
   partial: string;
   /** 是否显示“正在输入…” */
   typing: boolean;
+  /** 工具调用中：状态条 “● 调用工具中 · 听歌、看位置”（参考 93197） */
+  tool?: { active: boolean; labels: string[] } | null;
 }
 
 interface ChatStore {

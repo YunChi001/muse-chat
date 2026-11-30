@@ -29,11 +29,43 @@ export async function seedDemo(theme?: string) {
     mk('muse', '想吃什么', { thought: { text: '宝贝说没什么。\n她情绪好像不太对，回答都短。', ms: 2900, source: 'tag' }, turnId: 't2' }),
     mk('muse', '你怎么了 今天话很少', { turnId: 't2' }),
     mk('me', '就是有点累'),
-    mk('muse', '那我陪你听会儿歌', { thought: { text: '她累了。\n不追问了，放首歌陪她。', ms: 3800, source: 'reasoning', steps: [{ icon: '♪', label: '听歌 · Mind Games' }] }, turnId: 't3' }),
+    mk('me', 'Mind Games - Sickick', { type: 'music', music: { trackId: 'demo-track', title: 'Mind Games', artist: 'Sickick', cover: demoCover(0) } }),
+    mk('system-ctx', '音乐已播放', { type: 'system' }),
+    mk('muse', '那我陪你听会儿歌', {
+      thought: {
+        text: '她累了。\n不追问了，放首歌陪她。',
+        ms: 3800,
+        source: 'reasoning',
+        steps: [{ icon: '♪', label: '听歌 · Mind Games' }],
+        rounds: 2,
+        tools: [
+          { name: 'now_playing', label: '听歌', args: '{}', result: 'Mind Games - Sickick 「mind games until you lose control」', ok: true, at: t + 4100 },
+          { name: 'device_sense', label: '看看你那边', args: '{}', result: '电量 35%', ok: true, at: t + 4200 },
+        ],
+      },
+      turnId: 't3',
+    }),
     mk('muse', '(｡･ω･｡)', { type: 'sticker', turnId: 't3' }),
+    mk('me', '明早七点叫我起床'),
+    mk('muse', '好 七点我叫你', {
+      thought: {
+        text: '她明天要早起。\n先定好闹钟，再催她去睡。\n电量只剩 35% 了，顺便提醒充电。',
+        ms: 2400,
+        source: 'reasoning',
+        steps: [{ icon: '⏰', label: '定提醒 · 07:00 起床' }, { icon: '☁', label: '感知 · 电量 35%' }],
+        rounds: 3,
+        tools: [
+          { name: 'device_sense', label: '看看你那边', args: '{}', result: '电量 35%', ok: true, at: t + 12100 },
+          { name: 'set_reminder', label: '定提醒', args: '{"at":"07:00","title":"起床"}', result: 'True（通知 #1024）', ok: true, at: t + 12300 },
+        ],
+      },
+      turnId: 't4',
+    }),
+    mk('muse', '把手机插上电 35%了', { turnId: 't4' }),
+    mk('muse', '现在去洗漱 一点躺下', { turnId: 't4' }),
   ];
   await db.messages.bulkPut(msgs);
-  await useChat.getState().updateConversation(convId, { lastPreview: '那我陪你听会儿歌', updatedAt: t, unread: 0 });
+  await useChat.getState().updateConversation(convId, { lastPreview: '现在去洗漱 一点躺下', updatedAt: t, unread: 0 });
   useChat.setState((st) => ({ messages: { ...st.messages, [convId]: msgs } }));
   const day = 86400000;
   const now = Date.now();

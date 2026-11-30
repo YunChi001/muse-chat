@@ -32,11 +32,15 @@ async function boot() {
     if (open) useUI.setState(open === 'chat' ? { stack: [{ name: 'chat', params: { convId: 'c_muse' }, key: 'demo-chat' }] } : { stack: [{ name: open as any, params: { characterId: 'muse' }, key: 'demo-' + open }] });
     const tab = q.get('tab');
     if (tab) useUI.setState({ tab: tab as any });
+    const thought = q.get('thought');
+    if (thought === 'meta' || thought === 'pill') useSettings.getState().set({ thoughtStyle: thought });
     const glass = q.get('glass');
     if (glass) useSettings.getState().set({ glass: glass as any });
     // 仅演示模式：供截图/冒烟脚本驱动路由与设置
     (window as any).__museUI = useUI;
     (window as any).__museSettings = useSettings;
+    (window as any).__museChat = useChat;
+    (window as any).__musePlayer = usePlayer;
   }
 
   ReactDOM.createRoot(document.getElementById('root')!).render(

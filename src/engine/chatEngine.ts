@@ -19,10 +19,10 @@ import { reactionDelay, typingDelay } from './delays';
 import { buildContext, buildSystemPrompt } from './prompt';
 import { isReasoningModel } from './llm';
 import { maybeExtractMemory } from './memory';
-import { ACTIONS_PROMPT, extractActions, stripPartialTags, type Action } from './actions';
+import { ACTIONS_PROMPT, extractActions, stripPartialTags, actionArgs, TOOL_LABELS, TOOL_NAMES, type Action } from './actions';
 import { getSense } from '../lib/sense';
 import { scheduleReminder, notifyNow, useBanner } from '../lib/notify';
-import type { Thought } from '../types';
+import type { Thought, ToolCall } from '../types';
 
 const queues = new Map<string, ReplyQueue>();
 const followTimers = new Map<string, ReturnType<typeof setTimeout>>();
@@ -219,6 +219,15 @@ interface TurnOptions {
  * 生成（生产者）与送达（消费者）并行：第一条气泡一完整就上屏，后续按打字时长依次出现。
  */
 export async function generateTurn(convId: string, charId: string, signal: AbortSignal, opts: TurnOptions = {}): Promise<number> {
+  try {
+    return await generateTurnInner(convId, charId, signal, opts);
+  } finally {
+    // 准备阶段（读记忆/感知）出错时也要收起“正在输入”
+    useChat.getState().setLive(convId, null);
+  }
+}
+
+async function generateTurnInner(convId: string, charId: string, signal: AbortSignal, opts: TurnOptions = {}): Promise<number> {
   const chat = useChat.getState();
   const s = useSettings.getState();
   const ch = chat.characters[charId];
@@ -227,6 +236,9 @@ export async function generateTurn(convId: string, charId: string, signal: Abort
   const cfg = s.providerConfig(ch.model);
   const bad = validateConfig(cfg);
   if (bad) throw bad;
+  // 立刻进入“思考中”：准备上下文/感知期间也算思考时间
+  const liveStart = Date.now();
+  chat.setLive(convId, { senderId: charId, thinkingText: '', thinkStartedAt: liveStart, thinkingDone: false, partial: '', typing: true, tool: null });
 
   const memories = (await db.memories.where('characterId').equals(charId).toArray()).sort((a, b) => a.updatedAt - b.updatedAt);
   const player = usePlayer.getState();
@@ -251,8 +263,22 @@ export async function generateTurn(convId: string, charId: string, signal: Abort
     sense: sense?.text,
   });
   const steps: NonNullable<Thought['steps']> = [];
-  if (nowPlaying) steps.push({ icon: '♪', label: `听歌 · ${nowPlaying.title}` });
-  if (sense?.notable) steps.push({ icon: '☁', label: `感知 · ${sense.short}` });
+  const tools: ToolCall[] = [];
+  let rounds = 1;
+  const preLabels: string[] = [];
+  if (nowPlaying) {
+    steps.push({ icon: '♪', label: `听歌 · ${nowPlaying.title}` });
+    tools.push({ name: 'now_playing', label: '听歌', args: '{}', result: `${nowPlaying.title} - ${nowPlaying.artist}${nowPlaying.lyric ? ` 「${nowPlaying.lyric}」` : ''}`, ok: true, at: Date.now() });
+    preLabels.push('听歌');
+  }
+  if (sense) {
+    tools.push({ name: 'device_sense', label: '看看你那边', args: '{}', result: sense.short || sense.text.slice(0, 60), ok: true, at: Date.now() });
+    if (sense.notable) {
+      steps.push({ icon: '☁', label: `感知 · ${sense.short}` });
+      preLabels.push('看看你那边');
+    }
+  }
+  if (preLabels.length) useChat.getState().patchLive(convId, { tool: { active: true, labels: preLabels } });
   let firstMsgId: string | null = null;
   const names: Record<string, string> = { me: s.userName, 'system-ctx': '系统' };
   for (const c of Object.values(chat.characters)) names[c.id] = c.name;
@@ -272,7 +298,6 @@ export async function generateTurn(convId: string, charId: string, signal: Abort
   let delivered = 0;
   let streamDone = false;
 
-  chat.setLive(convId, { senderId: charId, thinkingText: '', thinkStartedAt: Date.now(), thinkingDone: false, partial: '', typing: true });
 
   let lastThinkPatch = 0;
   const patchThinking = (force = false) => {
@@ -283,6 +308,18 @@ export async function generateTurn(convId: string, charId: string, signal: Abort
   };
 
   const runAction = async (a: Action) => {
+    const rec: ToolCall = { name: TOOL_NAMES[a.type], label: TOOL_LABELS[a.type], args: actionArgs(a), result: 'True', ok: true, at: Date.now() };
+    tools.push(rec);
+    try {
+      const r = await runActionInner(a);
+      if (r) rec.result = r;
+    } catch (e) {
+      rec.ok = false;
+      rec.result = `False（${(e as Error)?.message ?? e}）`;
+    }
+  };
+
+  const runActionInner = async (a: Action): Promise<string | void> => {
     const chatNow = useChat.getState();
     if (a.type === 'remind') {
       const r = { id: uid('rem_'), title: a.title, at: a.at, kind: 'reminder' as const, characterId: charId, createdAt: Date.now() };
@@ -290,6 +327,7 @@ export async function generateTurn(convId: string, charId: string, signal: Abort
       await db.reminders.put({ ...r, notifId });
       const d = new Date(a.at);
       steps.push({ icon: '⏰', label: `定提醒 · ${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')} ${a.title}` });
+      return notifId != null ? `True（通知 #${notifId}）` : 'True';
     } else if (a.type === 'remember') {
       await db.memories.put({ id: uid('mem_'), characterId: charId, kind: 'fact', content: a.content, createdAt: Date.now(), updatedAt: Date.now() });
       steps.push({ icon: '✎', label: `记住 · ${a.content}` });
@@ -298,7 +336,7 @@ export async function generateTurn(convId: string, charId: string, signal: Abort
       if (st) {
         await chatNow.addMessage({ id: uid('m_'), convId, senderId: charId, type: 'sticker', content: st.name, image: st.image, createdAt: Date.now(), status: 'sent', turnId });
         delivered++;
-      }
+      } else return 'False（没有这个表情包）';
     } else if (a.type === 'nudge') {
       await chatNow.addMessage({ id: uid('m_'), convId, senderId: 'system-ctx', type: 'system', content: `${ch.name} 拍了拍 ${s.userName}`, createdAt: Date.now(), status: 'sent' });
       steps.push({ icon: '✋', label: '拍一拍' });
@@ -306,8 +344,15 @@ export async function generateTurn(convId: string, charId: string, signal: Abort
   };
 
   const thoughtNow = (): Thought | undefined =>
-    (thinkText.trim() || steps.length) && s.showThoughts
-      ? { text: thinkText.trim(), ms: Math.round((thinkEnd ?? performance.now()) - t0), source: thinkSource, steps: steps.length ? [...steps] : undefined }
+    (thinkText.trim() || steps.length || tools.length) && s.showThoughts
+      ? {
+          text: thinkText.trim(),
+          ms: Math.round((thinkEnd ?? performance.now()) - t0),
+          source: thinkSource,
+          steps: steps.length ? [...steps] : undefined,
+          rounds,
+          tools: tools.length ? tools.map((x) => ({ ...x })) : undefined,
+        }
       : undefined;
 
   const deliver = (async () => {
@@ -321,10 +366,16 @@ export async function generateTurn(convId: string, charId: string, signal: Abort
         const elapsed = performance.now() - lastCommit;
         if (need > elapsed) await sleep(need - elapsed, signal);
       }
-      const stepsBefore = steps.length;
-      for (const a of actions) await runAction(a);
-      // 后续动作产生的步骤补进第一条消息的思考块
-      if (firstMsgId && steps.length > stepsBefore) await useChat.getState().updateMessage(firstMsgId, convId, { thought: thoughtNow() });
+      const toolsBefore = tools.length;
+      if (actions.length) {
+        rounds++;
+        const labels = [...new Set(actions.map((a) => TOOL_LABELS[a.type]))];
+        useChat.getState().patchLive(convId, { tool: { active: true, labels } });
+        for (const a of actions) await runAction(a);
+        useChat.getState().patchLive(convId, { tool: { active: false, labels } });
+      }
+      // 后续动作产生的步骤/工具日志补进第一条消息的思考块
+      if (firstMsgId && tools.length > toolsBefore) await useChat.getState().updateMessage(firstMsgId, convId, { thought: thoughtNow() });
       if (text) {
         const isFirst = firstMsgId === null;
         const id = uid('m_');
@@ -368,7 +419,7 @@ export async function generateTurn(convId: string, charId: string, signal: Abort
             gotContent = true;
             thinkEnd = performance.now();
             patchThinking(true);
-            useChat.getState().patchLive(convId, { thinkingDone: true });
+            useChat.getState().patchLive(convId, { thinkingDone: true, ...(preLabels.length ? { tool: { active: false, labels: preLabels } } : {}) });
           }
           for (const b of splitter.push(r.content)) out.push(b);
           if (s.replyMode === 'stream') useChat.getState().patchLive(convId, { partial: stripPartialTags(splitter.partial) });
@@ -464,6 +515,8 @@ export async function shareNowPlaying(convId: string, reply = true) {
   const t = p.current();
   if (!t) return;
   await sendUserMessage(convId, { type: 'music', content: `${t.title} - ${t.artist}`, music: { trackId: t.id, title: t.title, artist: t.artist, cover: t.cover } }, { reply: false });
+  // 系统胶囊 “音乐已播放”（参考 93207）
+  await useChat.getState().addMessage({ id: uid('m_'), convId, senderId: 'system-ctx', type: 'system', content: '音乐已播放', createdAt: Date.now(), status: 'sent' });
   if (reply) {
     setTimeout(
       () => requestReply(convId, `对方刚刚开始放《${t.title}》- ${t.artist}，邀请你一起听。说说你对这首歌的第一反应（知道这首就聊聊，不熟就好奇地问或者描述听感），1~3 条。`),

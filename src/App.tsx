@@ -18,6 +18,7 @@ import { GroupNew } from './pages/GroupNew';
 import { CallPage } from './pages/CallPage';
 import { DialogHost, Toasts, Avatar } from './components/ui';
 import { MiniPlayer } from './components/MiniPlayer';
+import { MusicIsland } from './components/MusicIsland';
 import { IChat, IUsers, IHome, IFeather, IUser } from './components/Icons';
 import { useBanner } from './lib/notify';
 
@@ -231,6 +232,7 @@ export default function App() {
   const bubbleRadius = useSettings((s) => s.bubbleRadius);
   const hasBg = useSettings((s) => !!s.bgImage);
   const hasTrack = usePlayer((s) => !!s.currentId);
+  const musicIsland = useSettings((s) => s.musicIsland);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -294,7 +296,8 @@ export default function App() {
         )}
       </div>
       {/* 迷你播放器只在主界面出现，避免遮挡设置/编辑页表单 */}
-      {hasTrack && !onMusic && stack.length === 0 && <MiniPlayer />}
+      {hasTrack && !onMusic && stack.length === 0 && !musicIsland && <MiniPlayer />}
+      {musicIsland && <MusicIsland hidden={onMusic} />}
       <Banner />
       <Toasts />
       <DialogHost />

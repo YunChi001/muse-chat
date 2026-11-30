@@ -242,6 +242,21 @@ export function SettingsChat({ focus }: { focus?: string }) {
         <Row label="显示思考块" sub="✦ Thinking 2.8s，点开看 TA 的内心">
           <Switch on={s.showThoughts} onChange={(v) => s.set({ showThoughts: v })} />
         </Row>
+        <Row label="思考标记" sub="胶囊：✦ Thinking 2.8s；简约：↯ 思考 3 轮 2✿">
+          <div className="seg">
+            {(
+              [
+                ['pill', '胶囊'],
+                ['meta', '简约'],
+              ] as ['pill' | 'meta', string][]
+            ).map(([k, l]) => (
+              <button key={k} className={s.thoughtStyle === k ? 'on' : ''} onClick={() => s.set({ thoughtStyle: k })}>
+                {s.thoughtStyle === k && <motion.i layoutId="seg-ts" className="seg-pill" />}
+                <span>{l}</span>
+              </button>
+            ))}
+          </div>
+        </Row>
         <Row label="内心独白" sub="让普通模型也写下真实的小心思（<think>）">
           <Switch on={s.innerThoughts} onChange={(v) => s.set({ innerThoughts: v })} />
         </Row>
@@ -387,6 +402,9 @@ export function SettingsAppearance() {
               </button>
             ))}
           </div>
+        </Row>
+        <Row label="灵动岛音乐胶囊" sub="放歌时顶部出现黑色胶囊，点一下展开控制；关闭则用悬浮迷你播放器">
+          <Switch on={s.musicIsland} onChange={(v) => s.set({ musicIsland: v })} />
         </Row>
         <div className="field">
           <label>圆角 {s.bubbleRadius}px</label>

@@ -60,6 +60,10 @@ export interface Settings {
   notifyInBackground: boolean;
   sense: boolean;
   ttsRate: number;
+  /** 思考标记样式：pill “✦ Thinking 2.8s” / meta “↯ 思考 3 轮 2✿”（参考 93198 93204） */
+  thoughtStyle: 'pill' | 'meta';
+  /** 灵动岛式音乐胶囊（参考 93198），关闭则用可拖动迷你播放器 */
+  musicIsland: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -102,6 +106,8 @@ export const DEFAULT_SETTINGS: Settings = {
   notifyInBackground: true,
   sense: true,
   ttsRate: 1,
+  thoughtStyle: 'pill',
+  musicIsland: true,
 };
 
 interface SettingsStore extends Settings {
