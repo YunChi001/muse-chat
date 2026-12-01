@@ -4,6 +4,7 @@ library;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../data/chat_store.dart';
 import '../data/models.dart';
 import '../glass/glass.dart';
 import '../services.dart';
@@ -277,7 +278,7 @@ class ContactsView extends StatelessWidget {
               child: Row(children: [
                 Expanded(child: GlassPillButton(label: '邀请 AI', icon: Icons.link_rounded, expand: true, onTap: () => push(context, const InviteAgentPage()))),
                 const SizedBox(width: 10),
-                Expanded(child: GlassPillButton(label: '新建角色', icon: Icons.auto_awesome_outlined, expand: true, onTap: () => push(context, const CharacterEditPage()))),
+                Expanded(child: GlassPillButton(label: '新建群聊', icon: Icons.groups_outlined, expand: true, onTap: () => _newGroup(context))),
               ]),
             ),
             const SizedBox(height: 10),
@@ -361,4 +362,42 @@ class MeView extends StatelessWidget {
       },
     );
   }
+}
+
+Future<void> _newGroup(BuildContext context) async {
+  final store = context.svc.store;
+  final chars = store.characters.values.toList();
+  final picked = <String>{};
+  final name = TextEditingController(text: '我们的小群');
+  final ok = await showGlassSheet<bool>(
+    context,
+    (ctx) => StatefulBuilder(
+      builder: (ctx, set) => Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Text('新建群聊', style: glassText(ctx, size: 17, weight: FontWeight.w700)),
+        const SizedBox(height: 10),
+        GlassField(controller: name, hint: '群名'),
+        const SizedBox(height: 10),
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxHeight: 300),
+          child: ListView(shrinkWrap: true, children: [
+            for (final c in chars)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: GlassTile(
+                  title: c.name,
+                  leading: Avatar(avatar: c.avatar, name: c.name, size: 36),
+                  trailing: GlassSwitch(value: picked.contains(c.id), onChanged: (v) => set(() => v ? picked.add(c.id) : picked.remove(c.id))),
+                ),
+              ),
+          ]),
+        ),
+        const SizedBox(height: 6),
+        GlassPillButton(label: '创建', accent: true, expand: true, onTap: () => Navigator.of(ctx).pop(true)),
+      ]),
+    ),
+  );
+  if (ok != true || picked.isEmpty || !context.mounted) return;
+  final conv = Conversation(id: newId('g'), title: name.text.trim().isEmpty ? '群聊' : name.text.trim(), kind: 'group', memberIds: picked.toList(), updatedAt: nowMs());
+  await store.upsertConversation(conv);
+  if (context.mounted) await openChat(context, conv.id);
 }
