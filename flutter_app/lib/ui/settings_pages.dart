@@ -1,0 +1,267 @@
+/// 设置（模型 / 聊天 / 外观）、玻璃工坊（藏在 设置 → 外观 里）、背景选择。
+library;
+
+import 'package:image_picker/image_picker.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:path_provider/path_provider.dart';
+
+import '../core/llm.dart';
+import '../data/chat_store.dart';
+import '../glass/glass.dart';
+import '../services.dart';
+import 'common.dart';
+
+export 'profile_pages.dart' show CharacterEditPage, InviteAgentPage, MusicPage, MyProfilePage;
+
+class _Scaffold extends StatelessWidget {
+  const _Scaffold({required this.title, required this.children, this.actions = const []});
+  final String title;
+  final List<Widget> children;
+  final List<Widget> actions;
+  @override
+  Widget build(BuildContext context) => GlassPage(
+        child: Stack(children: [
+          Positioned.fill(
+            child: GlassScrollSignal(
+              child: ListView(
+                keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+                padding: EdgeInsets.fromLTRB(14, GlassTopBar.heightOf(context) + 4, 14,
+                    MediaQuery.paddingOf(context).bottom + 24 + MediaQuery.viewInsetsOf(context).bottom),
+                children: children,
+              ),
+            ),
+          ),
+          Positioned(left: 0, right: 0, top: 0, child: GlassTopBar(title: title, actions: actions)),
+        ]),
+      );
+}
+
+class SettingsPage extends StatefulWidget {
+  const SettingsPage({super.key});
+  @override
+  State<SettingsPage> createState() => _SettingsPageState();
+}
+
+class _SettingsPageState extends State<SettingsPage> {
+  late final s = context.svc.settings;
+  late final _base = TextEditingController(text: s.baseUrl);
+  late final _key = TextEditingController(text: s.apiKey);
+  late final _model = TextEditingController(text: s.model);
+  bool _showKey = false;
+  String? _testResult;
+
+  void _commit() {
+    s.baseUrl = _base.text;
+    s.apiKey = _key.text;
+    s.model = _model.text;
+  }
+
+  void _switch(String id) {
+    _commit();
+    s.providerId = id;
+    _base.text = s.baseUrl;
+    _key.text = s.apiKey;
+    _model.text = s.model;
+    setState(() {});
+  }
+
+  Future<void> _test() async {
+    _commit();
+    setState(() => _testResult = '测试中…');
+    try {
+      final out = await s.client().complete([const ChatMsg('user', '只回复两个字：在的')]).timeout(const Duration(seconds: 30));
+      setState(() => _testResult = '✓ 连接成功：${out.trim().split('\n').first}');
+    } catch (e) {
+      setState(() => _testResult = '✗ $e');
+    }
+  }
+
+  @override
+  void dispose() {
+    _commit();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final preset = presetById(s.providerId);
+    return _Scaffold(title: '设置', children: [
+      const SectionLabel('模型服务'),
+      GlassSegmented<String>(
+        values: [for (final p in kPresets) p.id],
+        labels: [for (final p in kPresets) p.name],
+        selected: s.providerId,
+        onChanged: _switch,
+      ),
+      const SizedBox(height: 12),
+      GlassField(controller: _base, label: 'Base URL', hint: 'https://…/v1'),
+      const SizedBox(height: 12),
+      Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+        Expanded(child: GlassField(controller: _key, label: 'API Key（只存在本机）', obscure: !_showKey, hint: 'sk-…')),
+        const SizedBox(width: 8),
+        GlassRoundButton(icon: _showKey ? Icons.visibility_off_outlined : Icons.visibility_outlined, tooltip: '显示', onTap: () => setState(() => _showKey = !_showKey)),
+      ]),
+      const SizedBox(height: 12),
+      GlassField(controller: _model, label: '模型'),
+      if (preset.models.isNotEmpty) ...[
+        const SizedBox(height: 8),
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          for (final m in preset.models)
+            GlassPillButton(label: m, height: 32, onTap: () => setState(() => _model.text = m)),
+        ]),
+      ],
+      const SizedBox(height: 12),
+      Row(children: [
+        GlassPillButton(label: '测试连接', icon: Icons.bolt_rounded, onTap: _test),
+        const SizedBox(width: 10),
+        Expanded(child: Text(_testResult ?? (preset.keyUrl.isNotEmpty ? '去 ${Uri.parse(preset.keyUrl).host} 申请 Key' : ''), maxLines: 2, style: glassText(context, size: 13, opacity: 0.7))),
+      ]),
+      const SectionLabel('聊天'),
+      GlassTile(
+        title: '内心独白',
+        subtitle: '非推理模型也写一段可折叠的「深度思考」',
+        trailing: GlassSwitch(value: s.innerThoughts, onChanged: (v) => setState(() => s.innerThoughts = v)),
+      ),
+      const SizedBox(height: 10),
+      GlassTile(
+        title: '回车发送',
+        subtitle: '关闭时回车换行，点发送钮发送',
+        trailing: GlassSwitch(value: s.enterToSend, onChanged: (v) => setState(() => s.enterToSend = v)),
+      ),
+      const SectionLabel('外观'),
+      GlassTile(title: '背景', subtitle: '照片 / 渐变 / 相册', onTap: () => push(context, const BackgroundPickerPage())),
+      const SizedBox(height: 10),
+      GlassTile(title: '玻璃工坊', subtitle: '模糊、饱和、透光、边光、边线、折射、圆角', onTap: () => push(context, const GlassStudioPage())),
+      const SectionLabel('关于'),
+      GlassPanel(
+        padding: const EdgeInsets.all(16),
+        child: Text('星瞳 Muse 2.0（Flutter 原生版）\n所有聊天数据只存在本机。', style: glassText(context, size: 13, opacity: 0.65)),
+      ),
+    ]);
+  }
+}
+
+/// 玻璃工坊：上方预览卡（实时反映参数），下方自定义玻璃滑杆。
+class GlassStudioPage extends StatelessWidget {
+  const GlassStudioPage({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final g = GlassScope.of(context);
+    final p = g.params;
+    return _Scaffold(title: '玻璃工坊', actions: [
+      GlassRoundButton(
+        icon: Icons.more_horiz_rounded,
+        tooltip: '更多',
+        onTap: () => showActionSheet(context, actions: [
+          SheetAction('恢复默认', Icons.restart_alt_rounded, () => g.params = GlassParams.defaults),
+          SheetAction('换背景', Icons.wallpaper_rounded, () => push(context, const BackgroundPickerPage())),
+        ]),
+      ),
+    ], children: [
+      GlassPanel(
+        padding: const EdgeInsets.all(20),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('今天 · 预览', style: glassText(context, size: 13, weight: FontWeight.w600, opacity: 0.7)),
+          const SizedBox(height: 6),
+          Text('18° 晴间多云', style: glassText(context, size: 30, weight: FontWeight.w800)),
+          const SizedBox(height: 6),
+          Text('拖动下面的滑杆，边光、边线、折射都会实时变化。卡片里的文字永远不受折射影响。', style: glassText(context, size: 14, opacity: 0.75)),
+        ]),
+      ),
+      const SizedBox(height: 12),
+      Row(children: [
+        Expanded(
+          child: GlassPanel(height: 84, child: Center(child: Text('Aa', style: glassText(context, size: 28, weight: FontWeight.w800)))),
+        ),
+        const SizedBox(width: 12),
+        GlassRoundButton(icon: Icons.favorite_border_rounded, size: 64, tooltip: '预览', onTap: () {}),
+      ]),
+      const SizedBox(height: 14),
+      GlassPanel(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+        child: Column(children: [
+          for (final k in GlassKey.values)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              child: Row(children: [
+                SizedBox(width: 44, child: Text(kGlassRanges[k]!.label, style: glassText(context, size: 15, weight: FontWeight.w600))),
+                Expanded(
+                  child: GlassSlider(
+                    value: p[k],
+                    min: kGlassRanges[k]!.min,
+                    max: kGlassRanges[k]!.max,
+                    step: kGlassRanges[k]!.step,
+                    onChanged: (v) => g.setValue(k, v),
+                  ),
+                ),
+                SizedBox(
+                  width: 58,
+                  child: Text(kGlassRanges[k]!.format(p[k]), textAlign: TextAlign.right, style: glassText(context, size: 13, opacity: 0.75)),
+                ),
+              ]),
+            ),
+        ]),
+      ),
+      const SizedBox(height: 12),
+      Text('边光 = 滑杆 × 1.2 × 卡片身后壁纸的局部明暗（0.30–1.85）；光源方向取自壁纸的亮度质心。',
+          style: glassText(context, size: 12, opacity: 0.6)),
+    ]);
+  }
+}
+
+class BackgroundPickerPage extends StatelessWidget {
+  const BackgroundPickerPage({super.key});
+
+  Future<void> _pickPhoto(BuildContext context) async {
+    final x = await ImagePicker().pickImage(source: ImageSource.gallery, maxWidth: 1600, imageQuality: 88);
+    if (x == null) return;
+    final dir = await getApplicationDocumentsDirectory();
+    final dst = '${dir.path}/bg_${newId()}.jpg';
+    await x.saveTo(dst);
+    if (context.mounted) await GlassScope.read(context).setBackground(FileBackground(dst));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final g = GlassScope.of(context);
+    final w = MediaQuery.sizeOf(context).width;
+    final cols = w > 700 ? 5 : 3;
+    return _Scaffold(title: '背景', children: [
+      GlassPillButton(label: '从相册选择', icon: Icons.photo_library_outlined, expand: true, onTap: () => _pickPhoto(context)),
+      const SizedBox(height: 14),
+      GridView.count(
+        crossAxisCount: cols,
+        shrinkWrap: true,
+        physics: const NeverScrollableScrollPhysics(),
+        mainAxisSpacing: 10,
+        crossAxisSpacing: 10,
+        childAspectRatio: 0.62,
+        children: [
+          for (final b in kBuiltinBackgrounds)
+            Pressable(
+              onTap: () => g.setBackground(b),
+              child: GlassPanel(
+                padding: const EdgeInsets.all(4),
+                tint: g.background.id == b.id ? kAccent.withValues(alpha: 0.35) : null,
+                child: Column(children: [
+                  Expanded(
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(16),
+                      child: switch (b) {
+                        AssetBackground(:final asset) =>
+                          Image.asset(asset, fit: BoxFit.cover, width: double.infinity, cacheWidth: 300),
+                        GradientBackground() => DecoratedBox(decoration: BoxDecoration(gradient: b.gradient), child: const SizedBox.expand()),
+                        FileBackground() => const SizedBox.expand(),
+                      },
+                    ),
+                  ),
+                  Padding(padding: const EdgeInsets.symmetric(vertical: 5), child: Text(b.name, style: glassText(context, size: 12, weight: FontWeight.w600))),
+                ]),
+              ),
+            ),
+        ],
+      ),
+    ]);
+  }
+}

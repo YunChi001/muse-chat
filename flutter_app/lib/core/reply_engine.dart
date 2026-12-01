@@ -22,6 +22,9 @@ class ReplyEngine {
   final Settings settings;
   final AgentHub agents;
 
+  /// 「正在一起听」描述（音乐服务提供）
+  String? Function()? nowPlaying;
+
   final Map<String, Timer> _debounce = {};
   final Map<String, int> _gen = {};
 
@@ -71,6 +74,7 @@ class ReplyEngine {
       memories: mems,
       groupMembers: group ? conv.memberIds.map((id) => store.characters[id]).whereType<Character>().toList() : const [],
       innerThoughts: settings.innerThoughts,
+      nowPlaying: nowPlaying?.call(),
       actions: actionsPrompt(kBuiltinStickers.map((e) => e.name).toList()),
     );
     final ctx = [ChatMsg('system', sys), ...buildContext(s.messages, c.id, names, group: group, userName: userName)];
