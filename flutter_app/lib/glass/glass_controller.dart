@@ -66,12 +66,24 @@ class GlassController extends ChangeNotifier {
   /// 滚动 / 位置变化信号：只让边光层逐帧重绘（GLASS_SPEC §7：滚动只动边光层）。
   final FrameSignal motion = FrameSignal();
 
-  /// 滚动结束信号：玻璃层（分组 BackdropFilter + 折射）只监听它——滚动中冻结不重绘，
-  /// 停稳后对齐重绘一次。逐帧重跑 backdrop 采样是卡顿与「滚动中整片变透明」的根源。
-  final FrameSignal settled = FrameSignal();
-
   /// 参数 / 光源场变化信号（边光层同样监听）。
   final FrameSignal look = FrameSignal();
+
+  /* ── 共享磨砂纹理 ──
+   * 壁纸是全屏静止的、所有卡共用同一份参数（§0.4），所以 blur＋饱和只需对整屏算一遍：
+   * 把处理后的壁纸缓存成一张与视口同大的纹理，流动卡按自身全局矩形裁切取样
+   * （见 glass_panel.dart 的 RenderFlowGlass），不再每卡跑 BackdropFilter。
+   * 只在背景图 / blur / 饱和 / 视口变化时重算。 */
+  ui.Image? _frost;
+  ui.Image? get frostImage => _frost;
+
+  /// 纹理像素 ÷ 逻辑像素（纹理按视口 × DPR 渲染时即为 DPR）。
+  double get frostScale =>
+      (_frost != null && !_viewport.isEmpty) ? _frost!.width / _viewport.width : _dpr;
+
+  double _dpr = 1;
+  Timer? _frostDebounce;
+  int _frostGen = 0;
 
   Timer? _resizeDebounce;
   int _analysisGen = 0;
@@ -79,10 +91,59 @@ class GlassController extends ChangeNotifier {
 
   set params(GlassParams p) {
     if (p == _params) return;
+    final frostStale = p.blur != _params.blur || p.saturation != _params.saturation;
     _params = p;
     onParamsChanged?.call(p);
     look.pingNow();
     notifyListeners();
+    if (frostStale) _scheduleFrost();
+  }
+
+  /// 参数拖动时防抖：停手 120ms 后只重算一次磨砂纹理，不逐卡清滤镜缓存。
+  void _scheduleFrost() {
+    _frostDebounce?.cancel();
+    _frostDebounce = Timer(const Duration(milliseconds: 120), () => _makeFrost());
+  }
+
+  Future<void> _makeFrost() async {
+    if (_disposed || _viewport.isEmpty) return;
+    final gen = ++_frostGen;
+    final w = (_viewport.width * _dpr).round();
+    final h = (_viewport.height * _dpr).round();
+    if (w <= 0 || h <= 0) return;
+    try {
+      // ① 壁纸按 cover 画到视口像素尺寸。
+      final rec = ui.PictureRecorder();
+      final cv = Canvas(rec);
+      cv.scale(_dpr);
+      paintBackground(cv, Offset.zero & _viewport, _background, _image);
+      final pic = rec.endRecording();
+      final raw = await pic.toImage(w, h);
+      pic.dispose();
+      // ② 整屏只跑一遍 blur＋饱和（sigma 换算到纹理像素）。
+      final p = _params;
+      final filter = ui.ImageFilter.compose(
+        outer: ColorFilter.matrix(saturationMatrix(p.saturation / 100)),
+        inner: ui.ImageFilter.blur(sigmaX: p.blurSigma * _dpr, sigmaY: p.blurSigma * _dpr, tileMode: TileMode.clamp),
+      );
+      final rec2 = ui.PictureRecorder();
+      final cv2 = Canvas(rec2);
+      cv2.drawImage(raw, Offset.zero, Paint()..imageFilter = filter);
+      final pic2 = rec2.endRecording();
+      raw.dispose();
+      final img = await pic2.toImage(w, h);
+      pic2.dispose();
+      if (_disposed || gen != _frostGen) {
+        img.dispose();
+        return;
+      }
+      final old = _frost;
+      _frost = img;
+      old?.dispose();
+      notifyListeners();
+    } catch (_) {
+      // 生成失败：保留旧纹理（或无纹理时流动卡只画底色），不影响其余渲染。
+    }
   }
 
   void setValue(GlassKey k, double v) => params = _params.withValue(k, v);
@@ -98,18 +159,24 @@ class GlassController extends ChangeNotifier {
     _image = img;
     notifyListeners();
     await _analyse(gen);
+    _makeFrost();
   }
 
   /// 视口变化：防抖 220ms 后按新比例重画分析画布（§4.3）。
-  void setViewport(Size size) {
+  void setViewport(Size size, {double devicePixelRatio = 1}) {
+    _dpr = devicePixelRatio;
     if (size == _viewport || size.isEmpty) return;
     final first = _viewport.isEmpty;
     _viewport = size;
     _resizeDebounce?.cancel();
     if (first) {
       _analyse(_analysisGen);
+      _makeFrost();
     } else {
-      _resizeDebounce = Timer(const Duration(milliseconds: 220), () => _analyse(_analysisGen));
+      _resizeDebounce = Timer(const Duration(milliseconds: 220), () {
+        _analyse(_analysisGen);
+        _makeFrost();
+      });
     }
   }
 
@@ -136,9 +203,10 @@ class GlassController extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _resizeDebounce?.cancel();
+    _frostDebounce?.cancel();
     _image?.dispose();
+    _frost?.dispose();
     motion.dispose();
-    settled.dispose();
     look.dispose();
     super.dispose();
   }
@@ -165,7 +233,7 @@ class GlassScope extends InheritedNotifier<GlassController> {
 }
 
 /// 把子树里的滚动转成信号（被动监听）：滚动中逐帧 ping [GlassController.motion]
-/// （只喂边光层）；滚动结束 ping [GlassController.settled]（玻璃层这时才对齐重绘一次）。
+/// （只喂边光层与流动卡的磨砂取样对齐）。
 class GlassScrollSignal extends StatelessWidget {
   const GlassScrollSignal({super.key, required this.child});
   final Widget child;
@@ -176,7 +244,6 @@ class GlassScrollSignal extends StatelessWidget {
     return NotificationListener<ScrollNotification>(
       onNotification: (n) {
         if (n is ScrollUpdateNotification || n is OverscrollNotification) c.motion.ping();
-        if (n is ScrollEndNotification) c.settled.ping();
         return false;
       },
       child: child,

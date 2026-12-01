@@ -60,6 +60,25 @@ class GlassShape {
   int get hashCode => Object.hash(radius, circle);
 }
 
+/// 玻璃的两种渲染模式：
+/// - [flow]（默认）：流动内容用。不带任何 BackdropFilter，直接从控制器缓存的
+///   整屏共享磨砂纹理按自身全局矩形裁切取样（见 RenderFlowGlass）＋底色＋边光。
+/// - [overlay]：悬浮件用（标签栏 / 顶栏 / 弹层 / 对话框 / Toast / 聊天输入栏）。
+///   身后是会动的内容，必须真 backdrop：保留分组 BackdropFilter＋折射的原结构。
+enum GlassMode { flow, overlay }
+
+/// 给一整个子树指定玻璃模式（如顶栏、标签栏、弹层内容）；GlassPanel 的显式 mode 优先。
+class GlassModeScope extends InheritedWidget {
+  const GlassModeScope({super.key, required this.mode, required super.child});
+  final GlassMode mode;
+
+  static GlassMode? of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<GlassModeScope>()?.mode;
+
+  @override
+  bool updateShouldNotify(GlassModeScope old) => old.mode != mode;
+}
+
 class GlassPanel extends StatelessWidget {
   const GlassPanel({
     super.key,
@@ -73,10 +92,14 @@ class GlassPanel extends StatelessWidget {
     this.width,
     this.height,
     this.grouped = true,
+    this.mode,
   });
 
   /// 嵌在另一块玻璃里面的玻璃（如分段控件的指示块）不能和外层共享 backdrop key。
   final bool grouped;
+
+  /// 渲染模式；null = 先看 [GlassModeScope]，再默认 [GlassMode.flow]。
+  final GlassMode? mode;
 
   final Widget? child;
   final GlassShape shape;
@@ -97,37 +120,62 @@ class GlassPanel extends StatelessWidget {
     final c = GlassScope.of(context);
     final p = c.params;
     final dpr = MediaQuery.devicePixelRatioOf(context);
-    final group = grouped ? BackdropGroup.of(context) : null;
+    final resolvedMode = mode ?? GlassModeScope.of(context) ?? GlassMode.flow;
     final base = c.isDark ? const Color(0xFF17141F) : const Color(0xFFFFFFFF);
     final op = (p.tintOpacity + emphasis * (0.85 - p.tintOpacity)).clamp(0.0, 0.92);
     var fill = base.withValues(alpha: op);
     if (tint != null) fill = Color.alphaBlend(tint!, fill);
-    final useRefract = refract && p.refraction > 0 && GlassShaders.refract != null;
 
-    Widget content = Padding(padding: padding, child: child);
-    if (useRefract) content = RepaintBoundary(child: content);
-
-    Widget glass = _GlassLayer(
-      controller: c,
-      params: p,
-      shape: shape,
-      fill: fill,
-      dpr: dpr,
-      refract: useRefract,
-      backdropKey: group?.backdropKey,
-      child: Stack(
-        children: [
-          Positioned.fill(
-            child: IgnorePointer(
-              child: RepaintBoundary(
-                child: _RimLayer(controller: c, params: p, shape: shape),
-              ),
+    final rimAndContent = Stack(
+      children: [
+        Positioned.fill(
+          child: IgnorePointer(
+            child: RepaintBoundary(
+              child: _RimLayer(controller: c, params: p, shape: shape),
             ),
           ),
-          content,
-        ],
-      ),
+        ),
+        Padding(padding: padding, child: child),
+      ],
     );
+
+    Widget glass;
+    if (resolvedMode == GlassMode.flow) {
+      // 流动卡：零 BackdropFilter，从共享磨砂纹理取样。折射是 overlay 专属，这里忽略。
+      glass = _FlowGlassLayer(
+        controller: c,
+        params: p,
+        shape: shape,
+        fill: fill,
+        child: rimAndContent,
+      );
+    } else {
+      final group = grouped ? BackdropGroup.of(context) : null;
+      final useRefract = refract && p.refraction > 0 && GlassShaders.refract != null;
+      Widget content = Padding(padding: padding, child: child);
+      if (useRefract) content = RepaintBoundary(child: content);
+      glass = _GlassLayer(
+        controller: c,
+        params: p,
+        shape: shape,
+        fill: fill,
+        dpr: dpr,
+        refract: useRefract,
+        backdropKey: group?.backdropKey,
+        child: Stack(
+          children: [
+            Positioned.fill(
+              child: IgnorePointer(
+                child: RepaintBoundary(
+                  child: _RimLayer(controller: c, params: p, shape: shape),
+                ),
+              ),
+            ),
+            content,
+          ],
+        ),
+      );
+    }
     if (shadow) {
       glass = CustomPaint(painter: _ShadowPainter(shape: shape, params: p, dark: c.isDark), child: glass);
     }
@@ -204,9 +252,9 @@ class RenderGlass extends RenderProxyBox {
   GlassController _controller;
   set controller(GlassController v) {
     if (v == _controller) return;
-    if (attached && _refract) _controller.settled.removeListener(markNeedsPaint);
+    if (attached && _refract) _controller.motion.removeListener(markNeedsPaint);
     _controller = v;
-    if (attached && _refract) _controller.settled.addListener(markNeedsPaint);
+    if (attached && _refract) _controller.motion.addListener(markNeedsPaint);
   }
 
   GlassParams _params;
@@ -242,7 +290,7 @@ class RenderGlass extends RenderProxyBox {
   set refract(bool v) {
     if (v == _refract) return;
     if (attached) {
-      v ? _controller.settled.addListener(markNeedsPaint) : _controller.settled.removeListener(markNeedsPaint);
+      v ? _controller.motion.addListener(markNeedsPaint) : _controller.motion.removeListener(markNeedsPaint);
     }
     _refract = v;
     markNeedsPaint();
@@ -269,12 +317,12 @@ class RenderGlass extends RenderProxyBox {
   @override
   void attach(PipelineOwner owner) {
     super.attach(owner);
-    if (_refract) _controller.settled.addListener(markNeedsPaint);
+    if (_refract) _controller.motion.addListener(markNeedsPaint);
   }
 
   @override
   void detach() {
-    if (_refract) _controller.settled.removeListener(markNeedsPaint);
+    if (_refract) _controller.motion.removeListener(markNeedsPaint);
     super.detach();
   }
 
@@ -367,6 +415,154 @@ class RenderGlass extends RenderProxyBox {
       },
       oldLayer: _clip.layer,
     );
+  }
+
+  @override
+  bool hitTestSelf(Offset position) => false;
+}
+
+/* ───────────────────── 流动玻璃层（共享磨砂纹理） ───────────────────── */
+
+class _FlowGlassLayer extends SingleChildRenderObjectWidget {
+  const _FlowGlassLayer({
+    required this.controller,
+    required this.params,
+    required this.shape,
+    required this.fill,
+    super.child,
+  });
+
+  final GlassController controller;
+  final GlassParams params;
+  final GlassShape shape;
+  final Color fill;
+
+  @override
+  RenderFlowGlass createRenderObject(BuildContext context) => RenderFlowGlass(
+        controller: controller,
+        params: params,
+        shape: shape,
+        fill: fill,
+      );
+
+  @override
+  void updateRenderObject(BuildContext context, RenderFlowGlass r) {
+    r
+      ..controller = controller
+      ..params = params
+      ..shape = shape
+      ..fill = fill;
+  }
+}
+
+/// 流动卡的玻璃层：不带任何 BackdropFilter。
+/// 绘制顺序：从控制器缓存的整屏磨砂纹理按本卡全局矩形裁切取样 → 底色 → 子树（边光＋内容）。
+/// 滚动时订阅 motion 逐帧重绘——只是一次小矩形纹理取样（drawImageRect），
+/// 目的是让取样窗口始终与屏幕对齐（磨砂是屏幕空间的函数，不是卡片空间的）。
+class RenderFlowGlass extends RenderProxyBox {
+  RenderFlowGlass({
+    required GlassController controller,
+    required GlassParams params,
+    required GlassShape shape,
+    required Color fill,
+  })  : _controller = controller,
+        _params = params,
+        _shape = shape,
+        _fill = fill;
+
+  GlassController _controller;
+  set controller(GlassController v) {
+    if (v == _controller) return;
+    if (attached) _unlisten();
+    _controller = v;
+    if (attached) _listen();
+    markNeedsPaint();
+  }
+
+  GlassParams _params;
+  set params(GlassParams v) {
+    if (v == _params) return;
+    _params = v;
+    markNeedsPaint();
+  }
+
+  GlassShape _shape;
+  set shape(GlassShape v) {
+    if (v == _shape) return;
+    _shape = v;
+    markNeedsPaint();
+  }
+
+  Color _fill;
+  set fill(Color v) {
+    if (v == _fill) return;
+    _fill = v;
+    markNeedsPaint();
+  }
+
+  void _listen() {
+    _controller.motion.addListener(markNeedsPaint);
+    _controller.look.addListener(markNeedsPaint);
+  }
+
+  void _unlisten() {
+    _controller.motion.removeListener(markNeedsPaint);
+    _controller.look.removeListener(markNeedsPaint);
+  }
+
+  @override
+  bool get isRepaintBoundary => true;
+
+  @override
+  void attach(PipelineOwner owner) {
+    super.attach(owner);
+    _listen();
+  }
+
+  @override
+  void detach() {
+    _unlisten();
+    super.detach();
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    final canvas = context.canvas;
+    final rect = offset & size;
+    final rr = _shape.rrect(rect, _params);
+    canvas.save();
+    canvas.clipRRect(rr);
+    _paintFrost(canvas, rect);
+    canvas.drawRRect(rr, Paint()..color = _fill);
+    canvas.restore();
+    if (child != null) context.paintChild(child!, offset);
+  }
+
+  /// 从共享磨砂纹理取本卡对应的那块。卡片部分移出屏幕时 src/dst 按比例裁剪，
+  /// 绝不采到纹理外。
+  void _paintFrost(Canvas canvas, Rect rect) {
+    final frost = _controller.frostImage;
+    final vp = _controller.viewport;
+    if (frost == null || vp.isEmpty || size.isEmpty) return;
+    final scale = _controller.frostScale;
+    if (scale <= 0) return;
+    final global = MatrixUtils.transformRect(getTransformTo(null), Offset.zero & size);
+    final src = Rect.fromLTWH(
+      global.left * scale,
+      global.top * scale,
+      size.width * scale,
+      size.height * scale,
+    );
+    final bounds = Offset.zero & Size(frost.width.toDouble(), frost.height.toDouble());
+    final clipped = src.intersect(bounds);
+    if (clipped.isEmpty) return;
+    final dst = Rect.fromLTWH(
+      rect.left + (clipped.left - src.left) / scale,
+      rect.top + (clipped.top - src.top) / scale,
+      clipped.width / scale,
+      clipped.height / scale,
+    );
+    canvas.drawImageRect(frost, clipped, dst, Paint()..filterQuality = FilterQuality.low);
   }
 
   @override

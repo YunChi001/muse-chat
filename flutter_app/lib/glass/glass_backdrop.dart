@@ -20,7 +20,8 @@ class GlassBackdrop extends StatelessWidget {
     final c = GlassScope.of(context);
     final size = MediaQuery.sizeOf(context);
     // 视口尺寸变化（旋转 / 分屏）→ 控制器内部防抖 220ms 再重采样
-    WidgetsBinding.instance.addPostFrameCallback((_) => c.setViewport(size));
+    WidgetsBinding.instance.addPostFrameCallback(
+        (_) => c.setViewport(size, devicePixelRatio: MediaQuery.devicePixelRatioOf(context)));
     return Stack(fit: StackFit.expand, children: [
       RepaintBoundary(child: _Bg(spec: c.background, image: c.image, screen: size)),
       BackdropGroup(child: child),
