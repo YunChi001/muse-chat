@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 自更新主源在自家服务器上走明文 HTTP：只放行这一个 IP，其余明文流量仍按系统默认禁止。 -->
+<network-security-config>
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">39.107.40.172</domain>
+    </domain-config>
+</network-security-config>

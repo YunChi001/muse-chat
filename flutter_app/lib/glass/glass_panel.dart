@@ -204,9 +204,9 @@ class RenderGlass extends RenderProxyBox {
   GlassController _controller;
   set controller(GlassController v) {
     if (v == _controller) return;
-    if (attached && _refract) _controller.motion.removeListener(markNeedsPaint);
+    if (attached && _refract) _controller.settled.removeListener(markNeedsPaint);
     _controller = v;
-    if (attached && _refract) _controller.motion.addListener(markNeedsPaint);
+    if (attached && _refract) _controller.settled.addListener(markNeedsPaint);
   }
 
   GlassParams _params;
@@ -242,7 +242,7 @@ class RenderGlass extends RenderProxyBox {
   set refract(bool v) {
     if (v == _refract) return;
     if (attached) {
-      v ? _controller.motion.addListener(markNeedsPaint) : _controller.motion.removeListener(markNeedsPaint);
+      v ? _controller.settled.addListener(markNeedsPaint) : _controller.settled.removeListener(markNeedsPaint);
     }
     _refract = v;
     markNeedsPaint();
@@ -269,12 +269,12 @@ class RenderGlass extends RenderProxyBox {
   @override
   void attach(PipelineOwner owner) {
     super.attach(owner);
-    if (_refract) _controller.motion.addListener(markNeedsPaint);
+    if (_refract) _controller.settled.addListener(markNeedsPaint);
   }
 
   @override
   void detach() {
-    if (_refract) _controller.motion.removeListener(markNeedsPaint);
+    if (_refract) _controller.settled.removeListener(markNeedsPaint);
     super.detach();
   }
 
@@ -358,7 +358,8 @@ class RenderGlass extends RenderProxyBox {
             final l = _refractLayer.layer ??= BackdropFilterLayer();
             l
               ..filter = rf
-              ..blendMode = BlendMode.src
+              // srcOver：采样坐标偶发错位时只会叠错一层，绝不整片冲掉卡面（src 会）。
+              ..blendMode = BlendMode.srcOver
               ..backdropKey = null;
             c2.pushLayer(l, body, o2);
           }

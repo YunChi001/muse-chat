@@ -19,6 +19,10 @@ class MainActivity : AudioServiceActivity() {
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "musechat/updater").setMethodCallHandler { call, result ->
             try {
                 when (call.method) {
+                    "apkPath" -> {
+                        // 增量更新：本机已装 APK 路径，bspatch 拿它当旧包合成新包
+                        result.success(applicationInfo.sourceDir)
+                    }
                     "canInstall" -> {
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                             result.success(packageManager.canRequestPackageInstalls())

@@ -11,7 +11,7 @@ import 'background.dart';
 import 'glass_params.dart';
 import 'light_field.dart';
 
-/// 每帧最多触发一次的信号（rAF 节流）。边光层与折射层监听它来 markNeedsPaint，
+/// 每帧最多触发一次的信号（rAF 节流）。边光层监听它来 markNeedsPaint，
 /// 不触发 build / layout。
 class FrameSignal extends ChangeNotifier {
   bool _scheduled = false;
@@ -63,8 +63,12 @@ class GlassController extends ChangeNotifier {
   /// 背景整体偏暗 → 玻璃用深色底、浅色字。
   bool get isDark => _dark;
 
-  /// 滚动 / 位置变化信号：只让边光层（及开着折射的玻璃层）重绘。
+  /// 滚动 / 位置变化信号：只让边光层逐帧重绘（GLASS_SPEC §7：滚动只动边光层）。
   final FrameSignal motion = FrameSignal();
+
+  /// 滚动结束信号：玻璃层（分组 BackdropFilter + 折射）只监听它——滚动中冻结不重绘，
+  /// 停稳后对齐重绘一次。逐帧重跑 backdrop 采样是卡顿与「滚动中整片变透明」的根源。
+  final FrameSignal settled = FrameSignal();
 
   /// 参数 / 光源场变化信号（边光层同样监听）。
   final FrameSignal look = FrameSignal();
@@ -134,6 +138,7 @@ class GlassController extends ChangeNotifier {
     _resizeDebounce?.cancel();
     _image?.dispose();
     motion.dispose();
+    settled.dispose();
     look.dispose();
     super.dispose();
   }
@@ -159,7 +164,8 @@ class GlassScope extends InheritedNotifier<GlassController> {
   }
 }
 
-/// 把子树里的滚动转成 [GlassController.motion] 信号（被动监听、逐帧节流）。
+/// 把子树里的滚动转成信号（被动监听）：滚动中逐帧 ping [GlassController.motion]
+/// （只喂边光层）；滚动结束 ping [GlassController.settled]（玻璃层这时才对齐重绘一次）。
 class GlassScrollSignal extends StatelessWidget {
   const GlassScrollSignal({super.key, required this.child});
   final Widget child;
@@ -170,6 +176,7 @@ class GlassScrollSignal extends StatelessWidget {
     return NotificationListener<ScrollNotification>(
       onNotification: (n) {
         if (n is ScrollUpdateNotification || n is OverscrollNotification) c.motion.ping();
+        if (n is ScrollEndNotification) c.settled.ping();
         return false;
       },
       child: child,
