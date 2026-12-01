@@ -84,6 +84,9 @@ class _UpdateSheetState extends State<UpdateSheet> with WidgetsBindingObserver {
   String _source = '';
   String _error = '';
   bool _cancelled = false;
+
+  /// 这次下的是增量包还是全量包（prepare 的 onMode 会再确认一次；增量失败回退全量时跟着变）。
+  bool _isPatch = false;
   File? _apk;
 
   UpdateInfo get info => widget.info;
@@ -109,16 +112,26 @@ class _UpdateSheetState extends State<UpdateSheet> with WidgetsBindingObserver {
 
   Future<void> _start() async {
     _cancelled = false;
+    final currentBuild = int.tryParse(widget.current.build) ?? 0;
     setState(() {
       _phase = _Phase.downloading;
       _got = 0;
-      _total = info.size;
+      _isPatch = patchApplies(info.patch, currentBuild);
+      _total = _isPatch ? info.patch!.size : info.size;
       _error = '';
     });
     try {
-      final f = await Updater.download(
+      final prepared = await Updater.prepare(
         info,
+        currentBuild: currentBuild,
         isCancelled: () => _cancelled,
+        onMode: (isPatch, size) {
+          if (!mounted) return;
+          setState(() {
+            _isPatch = isPatch;
+            if (size > 0) _total = size;
+          });
+        },
         onSource: (s) {
           if (mounted) setState(() => _source = s);
         },
@@ -131,7 +144,7 @@ class _UpdateSheetState extends State<UpdateSheet> with WidgetsBindingObserver {
         },
       );
       if (!mounted) return;
-      _apk = f;
+      _apk = prepared.file;
       setState(() => _phase = _Phase.ready);
       await _install();
     } on DownloadCancelled {
@@ -193,7 +206,9 @@ class _UpdateSheetState extends State<UpdateSheet> with WidgetsBindingObserver {
         Expanded(child: Text('发现新版本', style: glassText(context, size: 17, weight: FontWeight.w700))),
       ]),
       const SizedBox(height: 8),
-      Text('${info.label}\n当前 ${widget.current.label} · 安装包 ${formatBytes(info.size)}', style: glassText(context, size: 13, opacity: 0.7)),
+      Text(
+          '${info.label}\n当前 ${widget.current.label} · ${patchApplies(info.patch, int.tryParse(widget.current.build) ?? 0) ? '增量包 ${formatBytes(info.patch!.size)}（全量包 ${formatBytes(info.size)}）' : '全量包 ${formatBytes(info.size)}'}',
+          style: glassText(context, size: 13, opacity: 0.7)),
       if (info.notes.isNotEmpty) ...[
         const SizedBox(height: 10),
         ConstrainedBox(
@@ -232,7 +247,9 @@ class _UpdateSheetState extends State<UpdateSheet> with WidgetsBindingObserver {
           GlassProgressBar(value: pct),
           const SizedBox(height: 8),
           Text(
-            pct == null ? '下载中… ${formatBytes(_got)}' : '下载中… ${(pct * 100).toStringAsFixed(0)}%（${formatBytes(_got)} / ${formatBytes(_total)}）${_source.isEmpty ? '' : ' · $_source'}',
+            pct == null
+                ? '下载${_isPatch ? '增量包' : '全量包'}中… ${formatBytes(_got)}'
+                : '下载${_isPatch ? '增量包' : '全量包'}中… ${(pct * 100).toStringAsFixed(0)}%（${formatBytes(_got)} / ${formatBytes(_total)}）${_source.isEmpty ? '' : ' · $_source'}',
             style: glassText(context, size: 13, opacity: 0.7),
           ),
           const SizedBox(height: 12),
