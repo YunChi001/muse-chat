@@ -85,6 +85,13 @@ class Settings extends ChangeNotifier {
   bool get seeded => _p.getBool('seeded') ?? false;
   set seeded(bool v) => _p.setBool('seeded', v);
 
+  /// 自动检查更新：上次检查时间（毫秒）与「忽略此版本」的 versionCode。
+  int get updateLastCheck => _p.getInt('update.lastCheck') ?? 0;
+  set updateLastCheck(int v) => _p.setInt('update.lastCheck', v);
+
+  int get updateIgnoredCode => _p.getInt('update.ignored') ?? 0;
+  set updateIgnoredCode(int v) => _p.setInt('update.ignored', v);
+
   void _set(String k, String v) {
     _p.setString(k, v);
     notifyListeners();

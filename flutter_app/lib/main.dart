@@ -12,6 +12,7 @@ import 'glass/glass.dart';
 import 'music/music.dart';
 import 'services.dart';
 import 'ui/home_shell.dart';
+import 'ui/update_dialog.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -40,6 +41,8 @@ Future<void> main() async {
   final services = Services(settings: settings, store: store, engine: engine, agents: agents, glass: glass);
   runApp(MuseApp(services: services));
   agents.connectAll();
+  // 自更新：首帧后几秒检查（≤ 每 6 小时一次），不阻塞启动
+  scheduleAutoUpdateCheck(museNavigatorKey, settings);
   // 媒体会话在首帧之后再起，避免拖慢启动
   unawaited(MusicService.init(db).then((m) {
     if (m == null) return;
@@ -47,6 +50,9 @@ Future<void> main() async {
     engine.nowPlaying = m.nowPlayingText;
   }));
 }
+
+/// 全局 Navigator（启动后的更新弹层要用）。
+final museNavigatorKey = GlobalKey<NavigatorState>();
 
 class MuseApp extends StatelessWidget {
   const MuseApp({super.key, required this.services});
@@ -59,6 +65,7 @@ class MuseApp extends StatelessWidget {
       child: GlassScope(
         controller: services.glass,
         child: MaterialApp(
+          navigatorKey: museNavigatorKey,
           title: '星瞳 Muse',
           debugShowCheckedModeBanner: false,
           theme: ThemeData(

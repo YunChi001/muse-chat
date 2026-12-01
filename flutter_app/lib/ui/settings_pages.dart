@@ -7,11 +7,13 @@ import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../core/llm.dart';
+import '../core/updater.dart';
 import '../data/backup.dart';
 import '../data/chat_store.dart';
 import '../glass/glass.dart';
 import '../services.dart';
 import 'common.dart';
+import 'update_dialog.dart';
 
 export 'profile_pages.dart' show CharacterEditPage, InviteAgentPage, MusicPage, MyProfilePage;
 
@@ -51,6 +53,15 @@ class _SettingsPageState extends State<SettingsPage> {
   late final _model = TextEditingController(text: s.model);
   bool _showKey = false;
   String? _testResult;
+  AppVersion? _version;
+
+  @override
+  void initState() {
+    super.initState();
+    AppVersion.load().then((v) {
+      if (mounted) setState(() => _version = v);
+    });
+  }
 
   void _commit() {
     s.baseUrl = _base.text;
@@ -150,6 +161,13 @@ class _SettingsPageState extends State<SettingsPage> {
         },
       ),
       const SectionLabel('关于'),
+      GlassTile(
+        title: '检查更新',
+        subtitle: '当前 ${_version?.label ?? '…'}',
+        trailing: Icon(Icons.system_update_rounded, color: glassFg(context, opacity: 0.6)),
+        onTap: () => checkForUpdateManually(context, s),
+      ),
+      const SizedBox(height: 10),
       GlassPanel(
         padding: const EdgeInsets.all(16),
         child: Text('星瞳 Muse 2.0（Flutter 原生版）\n所有聊天数据只存在本机。', style: glassText(context, size: 13, opacity: 0.65)),

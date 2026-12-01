@@ -49,3 +49,10 @@
 - 备份导出（目前只支持导入旧版备份）。
 
 需要真机确认：折射着色器在 Impeller（Vulkan / GLES）上的坐标对齐；ColorOS 流体云是否接管 audio_service 的媒体通知；输入法弹出时输入栏的跟随。
+
+## 5. 应用内自更新
+- **CI**（`.github/workflows/flutter.yml`）：每次构建 `--build-number=$((20000 + GITHUB_RUN_NUMBER))`，versionName 仍取 `pubspec.yaml`（2.0.0），因此 versionCode 单调递增、始终 > 20000（可覆盖安装）。构建后用 `aapt2 dump badging` 校验 versionCode。滚动预发布 `flutter-preview` 里除了固定地址的 `MuseChat-flutter-preview.apk`，还附带 `version.json`：
+  `{"versionCode":N,"versionName":"2.0.0","commit":"<短 sha>","notes":"• 提交标题…","apk":"<APK 固定地址>","size":<字节数>}`。
+- **检查**（`lib/core/updater.dart`、`lib/ui/update_dialog.dart`）：启动首帧后约 5 秒后台检查，6 小时内最多一次（`update.lastCheck`）；「忽略此版本」记在 `update.ignored`，只影响自动检查。「设置 → 关于 → 检查更新」可随时手动检查，已是最新会提示。先直连 GitHub（4s 超时），失败再依次走 `https://ghfast.top/`、`https://gh-proxy.com/` 前缀；比较 `version.json.versionCode` 与 `package_info_plus` 的 buildNumber。
+- **下载 / 安装**：`http` 流式下载到 `cacheDir/updates/`（同样直连优先、镜像兜底，可取消，校验大小），然后经 `MainActivity` 的 `musechat/updater` 通道：`canInstall`（`canRequestPackageInstalls`）→ 未授权时 `openInstallSettings` 跳 `ACTION_MANAGE_UNKNOWN_APP_SOURCES`，回到应用自动继续 → `install` 用 `UpdateFileProvider`（authority `${applicationId}.update_provider`）发 `ACTION_VIEW` 给系统安装器。任何一步失败都可「重试」或「浏览器下载」（`openUrl` 打开 APK 地址）。清单新增 `REQUEST_INSTALL_PACKAGES` 和 FileProvider（`res/xml/update_file_paths.xml`）。
+- 签名不变（同一把 key），所以系统安装器会按「更新」处理，数据保留。

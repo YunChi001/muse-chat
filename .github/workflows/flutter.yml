@@ -63,13 +63,23 @@ jobs:
           fi
           echo "ANDROID_KEY_ALIAS=musechat" >> $GITHUB_ENV
 
+      - name: Build number
+        run: |
+          # 单调递增：20000 + 运行序号（versionName 保持 pubspec 里的 2.0.0）
+          echo "BUILD_NUMBER=$((20000 + GITHUB_RUN_NUMBER))" >> $GITHUB_ENV
+          echo "BUILD_NAME=$(grep '^version:' pubspec.yaml | sed 's/version: *//; s/+.*//')" >> $GITHUB_ENV
+
       - name: Build release APK
-        run: flutter build apk --release --target-platform android-arm64,android-arm
+        run: flutter build apk --release --target-platform android-arm64,android-arm --build-name="$BUILD_NAME" --build-number="$BUILD_NUMBER"
 
       - name: Verify signature
         run: |
           APKSIGNER=$(ls $ANDROID_HOME/build-tools/*/apksigner | sort -V | tail -1)
           $APKSIGNER verify --print-certs build/app/outputs/flutter-apk/app-release.apk | head -5
+          AAPT2=$(ls $ANDROID_HOME/build-tools/*/aapt2 | sort -V | tail -1)
+          BADGE=$($AAPT2 dump badging build/app/outputs/flutter-apk/app-release.apk | sed -n 1p)
+          echo "$BADGE"
+          echo "$BADGE" | grep -q "versionCode='$BUILD_NUMBER'"
 
       - name: Collect APK
         id: apk
@@ -98,8 +108,17 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cp "${{ steps.apk.outputs.file }}" MuseChat-flutter-preview.apk
+          SIZE=$(stat -c %s MuseChat-flutter-preview.apk)
+          # 更新说明：本次推送里各提交的标题（最多 8 条）；手动触发时取 HEAD 标题
+          NOTES=$(jq -r '[.commits // [] | .[] | .message | split("\n")[0]] | .[-8:] | map("• " + .) | join("\n")' "$GITHUB_EVENT_PATH")
+          if [ -z "$NOTES" ]; then NOTES="• $(git log -1 --format=%s)"; fi
+          jq -n --argjson code "$BUILD_NUMBER" --arg name "$BUILD_NAME" --arg commit "${GITHUB_SHA::7}" \
+            --arg notes "$NOTES" --argjson size "$SIZE" \
+            --arg apk "https://github.com/${GITHUB_REPOSITORY}/releases/download/flutter-preview/MuseChat-flutter-preview.apk" \
+            '{versionCode:$code, versionName:$name, commit:$commit, notes:$notes, apk:$apk, size:$size}' > version.json
+          cat version.json
           gh release delete flutter-preview -y --cleanup-tag || true
-          gh release create flutter-preview MuseChat-flutter-preview.apk \
+          gh release create flutter-preview MuseChat-flutter-preview.apk version.json \
             --prerelease --target "$GITHUB_SHA" \
-            --title "Flutter 预览版 (${GITHUB_SHA::7})" \
-            --notes "Flutter 原生重写的测试构建，随 flutter 分支每次推送自动更新。不是正式版本。"
+            --title "Flutter 预览版 ${BUILD_NAME} (build ${BUILD_NUMBER} · ${GITHUB_SHA::7})" \
+            --notes "Flutter 原生重写的测试构建，随 flutter 分支每次推送自动更新。不是正式版本。应用内「设置 → 检查更新」会读取 version.json。"$'\n\n'"$NOTES"

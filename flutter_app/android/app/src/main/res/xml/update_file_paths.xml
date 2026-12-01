@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 自更新：下载到 cacheDir/updates/ 的 APK 通过 FileProvider 交给系统安装器 -->
+<paths>
+    <cache-path name="updates" path="updates/" />
+    <external-cache-path name="updates_ext" path="updates/" />
+    <external-files-path name="updates_files" path="updates/" />
+</paths>
