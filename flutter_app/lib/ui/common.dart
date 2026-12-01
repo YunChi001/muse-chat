@@ -69,7 +69,9 @@ class GlassTopBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final top = MediaQuery.paddingOf(context).top;
-    return Padding(
+    return GlassModeScope(
+      mode: GlassMode.overlay,
+      child: Padding(
       padding: EdgeInsets.fromLTRB(12, top + 8, 12, 8),
       child: SizedBox(
         height: 46,
@@ -92,6 +94,7 @@ class GlassTopBar extends StatelessWidget {
           ),
           for (final a in actions) Padding(padding: const EdgeInsets.only(left: 8), child: a),
         ]),
+      ),
       ),
     );
   }
@@ -263,6 +266,8 @@ Future<T?> showGlassSheet<T>(BuildContext context, WidgetBuilder builder) {
     pageBuilder: (ctx, a, sa) => GlassScope(
       controller: glass,
       child: BackdropGroup(
+        child: GlassModeScope(
+        mode: GlassMode.overlay,
         child: Align(
           alignment: Alignment.bottomCenter,
           child: Padding(
@@ -277,6 +282,7 @@ Future<T?> showGlassSheet<T>(BuildContext context, WidgetBuilder builder) {
               ),
             ),
           ),
+        ),
         ),
       ),
     ),
@@ -383,6 +389,7 @@ void toast(BuildContext context, String text) {
               duration: const Duration(milliseconds: 220),
               builder: (c, v, child) => Opacity(opacity: v, child: Transform.translate(offset: Offset(0, (1 - v) * -8), child: child)),
               child: GlassPanel(
+                mode: GlassMode.overlay,
                 emphasis: 0.6,
                 shape: const GlassShape.rrect(20),
                 padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),

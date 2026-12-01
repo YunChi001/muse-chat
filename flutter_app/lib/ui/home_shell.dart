@@ -88,7 +88,9 @@ class _TabBar extends StatelessWidget {
     final unread = context.svc.store;
     return Padding(
       padding: EdgeInsets.fromLTRB(24, 0, 24, MediaQuery.paddingOf(context).bottom + 10),
-      child: GlassPanel(
+      child: GlassModeScope(
+        mode: GlassMode.overlay,
+        child: GlassPanel(
         shape: const GlassShape.rrect(30),
         height: 62,
         padding: const EdgeInsets.all(5),
@@ -136,6 +138,7 @@ class _TabBar extends StatelessWidget {
             ]),
           ]);
         }),
+        ),
       ),
     );
   }

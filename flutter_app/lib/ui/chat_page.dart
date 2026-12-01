@@ -428,6 +428,7 @@ class _ChatPageState extends State<ChatPage> {
   }
 
   Widget _input() => GlassPanel(
+        mode: GlassMode.overlay,
         shape: const GlassShape.rrect(23),
         padding: const EdgeInsets.symmetric(horizontal: 16),
         child: ConstrainedBox(
