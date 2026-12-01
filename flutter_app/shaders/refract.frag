@@ -10,6 +10,7 @@ uniform float u_radius;   // 圆角（物理像素）
 uniform float u_circle;   // 1 = 圆形 SDF
 uniform float u_band;     // 折射带宽（物理像素）
 uniform float u_amount;   // 最大位移（物理像素）
+uniform vec2 u_screen;    // 屏幕尺寸（物理像素）
 uniform sampler2D u_tex;
 
 out vec4 frag_color;
@@ -28,9 +29,10 @@ float sdf(vec2 p, vec2 halfSize) {
 
 void main() {
   vec2 frag = FlutterFragCoord().xy;
-  // 纹理若正好是元素边界（部分后端这样裁剪 backdrop），坐标原点就是 0。
-  bool local = abs(u_size.x - u_rect.z) < 2.0 && abs(u_size.y - u_rect.w) < 2.0;
-  vec2 origin = local ? vec2(0.0) : u_rect.xy;
+  // 输入纹理可能是整屏，也可能只是元素附近（裁剪到元素、或再外扩一圈）：
+  //   整屏 → 用元素的屏幕坐标；否则认为纹理以元素为中心。
+  bool fullscreen = abs(u_size.x - u_screen.x) < 4.0 && abs(u_size.y - u_screen.y) < 4.0;
+  vec2 origin = fullscreen ? u_rect.xy : (u_size - u_rect.zw) * 0.5;
   vec2 halfSize = u_rect.zw * 0.5;
   vec2 p = frag - origin - halfSize;
 

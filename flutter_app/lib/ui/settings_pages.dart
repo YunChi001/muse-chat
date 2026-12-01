@@ -1,11 +1,13 @@
 /// 设置（模型 / 聊天 / 外观）、玻璃工坊（藏在 设置 → 外观 里）、背景选择。
 library;
 
+import 'package:file_selector/file_selector.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../core/llm.dart';
+import '../data/backup.dart';
 import '../data/chat_store.dart';
 import '../glass/glass.dart';
 import '../services.dart';
@@ -132,6 +134,21 @@ class _SettingsPageState extends State<SettingsPage> {
       GlassTile(title: '背景', subtitle: '照片 / 渐变 / 相册', onTap: () => push(context, const BackgroundPickerPage())),
       const SizedBox(height: 10),
       GlassTile(title: '玻璃工坊', subtitle: '模糊、饱和、透光、边光、边线、折射、圆角', onTap: () => push(context, const GlassStudioPage())),
+      const SectionLabel('数据'),
+      GlassTile(
+        title: '导入旧版备份',
+        subtitle: '旧版「设置 → 备份」导出的 .json：角色、聊天、记忆',
+        onTap: () async {
+          final f = await openFile(acceptedTypeGroups: const [XTypeGroup(label: 'JSON', extensions: ['json'], mimeTypes: ['application/json', 'text/plain'])]);
+          if (f == null || !context.mounted) return;
+          try {
+            final r = await importLegacyBackup(context.svc.store, await f.readAsString());
+            if (context.mounted) toast(context, '$r');
+          } catch (e) {
+            if (context.mounted) toast(context, '导入失败：$e');
+          }
+        },
+      ),
       const SectionLabel('关于'),
       GlassPanel(
         padding: const EdgeInsets.all(16),

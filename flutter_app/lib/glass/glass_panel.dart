@@ -282,6 +282,7 @@ class RenderGlass extends RenderProxyBox {
   void dispose() {
     _clip.layer = null;
     _backdrop.layer = null;
+    _refractLayer.layer = null;
     _shader?.dispose();
     super.dispose();
   }
@@ -295,12 +296,13 @@ class RenderGlass extends RenderProxyBox {
     }();
   }
 
-  ui.ImageFilter _filter(Rect localRect) {
-    final base = _blurSat();
+  /// 折射着色器滤镜（只做位移，不含模糊）。不支持时返回 null。
+  ui.ImageFilter? _refractFilter(Rect localRect) {
     final program = GlassShaders.refract;
-    if (!_refract || program == null || !ui.ImageFilter.isShaderFilterSupported) return base;
+    if (!_refract || program == null || !ui.ImageFilter.isShaderFilterSupported) return null;
     try {
       final global = MatrixUtils.transformRect(getTransformTo(null), localRect);
+      final screen = owner?.rootNode?.paintBounds.size ?? Size.zero;
       final s = _shader ??= program.fragmentShader();
       final r = _shape.resolveRadius(localRect.size, _params);
       s
@@ -313,17 +315,24 @@ class RenderGlass extends RenderProxyBox {
         ..setFloat(6, r * _dpr)
         ..setFloat(7, _shape.circle ? 1 : 0)
         ..setFloat(8, _params.refractBand * _dpr)
-        ..setFloat(9, _params.refractPx * _dpr);
-      return ui.ImageFilter.compose(outer: ui.ImageFilter.shader(s), inner: base);
+        ..setFloat(9, _params.refractPx * _dpr)
+        ..setFloat(10, screen.width * _dpr)
+        ..setFloat(11, screen.height * _dpr);
+      return ui.ImageFilter.shader(s);
     } catch (_) {
-      return base;
+      return null;
     }
   }
 
+  final LayerHandle<BackdropFilterLayer> _refractLayer = LayerHandle<BackdropFilterLayer>();
+
+  /// 两段式玻璃层：
+  ///   ① 分组 BackdropFilter：blur + 饱和（同组同参数 → 引擎只做一次模糊，所有卡共享）；
+  ///   ② 折射：在已模糊的背景上再做一次只位移不模糊的着色器 pass（每张卡单独，但很便宜）；
+  ///   然后画底色，再画内容（内容不经过任何滤镜）。
   @override
   void paint(PaintingContext context, Offset offset) {
-    final rect = offset & size;
-    final rr = _shape.rrect(rect, _params);
+    final rr = _shape.rrect(offset & size, _params);
     _clip.layer = context.pushClipRRect(
       true,
       offset,
@@ -332,12 +341,27 @@ class RenderGlass extends RenderProxyBox {
       (ctx, off) {
         final bl = _backdrop.layer ??= BackdropFilterLayer();
         bl
-          ..filter = _filter(Offset.zero & size)
+          ..filter = _blurSat()
           ..blendMode = BlendMode.srcOver
-          ..backdropKey = _refract ? null : _backdropKey;
+          ..backdropKey = _backdropKey;
         ctx.pushLayer(bl, (c2, o2) {
-          c2.canvas.drawRRect(rr.shift(o2 - offset), Paint()..color = _fill);
-          if (child != null) c2.paintChild(child!, o2);
+          final rf = _refractFilter(Offset.zero & size);
+          void body(PaintingContext c3, Offset o3) {
+            c3.canvas.drawRRect(rr.shift(o3 - offset), Paint()..color = _fill);
+            if (child != null) c3.paintChild(child!, o3);
+          }
+
+          if (rf == null) {
+            _refractLayer.layer = null;
+            body(c2, o2);
+          } else {
+            final l = _refractLayer.layer ??= BackdropFilterLayer();
+            l
+              ..filter = rf
+              ..blendMode = BlendMode.src
+              ..backdropKey = null;
+            c2.pushLayer(l, body, o2);
+          }
         }, off);
       },
       oldLayer: _clip.layer,

@@ -216,6 +216,14 @@ class ChatStore extends ChangeNotifier {
     await upsertConversation(c);
   }
 
+  /// 导入后：丢弃内存里的消息缓存，下次打开会话从库里重读。
+  void invalidateMessages() {
+    for (final s in _convs.values) {
+      s.loaded = false;
+    }
+    notifyListeners();
+  }
+
   Future<List<MemoryItem>> memories(String characterId) async =>
       [for (final j in await db.memoryJson(characterId)) MemoryItem.fromJson(jsonDecode(j) as Map)];
 
