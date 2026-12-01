@@ -7,14 +7,27 @@ environment:
   sdk: ^3.14.0
 
 dependencies:
+  audio_service: ^0.18.19
+  drift: ^2.35.4
+  drift_flutter: ^0.3.1
+  file_picker: ^13.4.1
   flutter:
     sdk: flutter
+  http: ^1.6.0
+  image_picker: ^1.2.4
+  just_audio: ^0.10.6
   material_ui: ^1.1.0
+  path_provider: ^2.1.6
+  record: ^7.2.0
+  shared_preferences: ^2.5.6
+  video_player: ^2.14.1
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^6.0.0
+  drift_dev: ^2.35.3
+  build_runner: ^2.17.1
 
 flutter:
   uses-material-design: true

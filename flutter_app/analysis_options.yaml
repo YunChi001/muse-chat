@@ -9,4 +9,3 @@ analyzer:
 linter:
   rules:
     prefer_initializing_formals: false
-    unnecessary_import: false
