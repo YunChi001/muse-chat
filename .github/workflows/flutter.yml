@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: flutter-${{ github.ref }}
@@ -91,3 +91,15 @@ jobs:
           name: glass-test-output
           path: flutter_app/test/output/
           if-no-files-found: ignore
+
+      - name: Publish rolling preview (prerelease)
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp "${{ steps.apk.outputs.file }}" MuseChat-flutter-preview.apk
+          gh release delete flutter-preview -y --cleanup-tag || true
+          gh release create flutter-preview MuseChat-flutter-preview.apk \
+            --prerelease --target "$GITHUB_SHA" \
+            --title "Flutter 预览版 (${GITHUB_SHA::7})" \
+            --notes "Flutter 原生重写的测试构建，随 flutter 分支每次推送自动更新。不是正式版本。"
