@@ -266,6 +266,21 @@ class _ChatPageState extends State<ChatPage> {
   Widget build(BuildContext context) {
     final s = _state;
     final topH = GlassTopBar.heightOf(context);
+    // 返回键：先收起表情面板 / 引用，再退出
+    return ValueListenableBuilder<bool>(
+      valueListenable: _stickers,
+      builder: (context, stickersOpen, child) => PopScope(
+        canPop: !stickersOpen,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop) _stickers.value = false;
+        },
+        child: child!,
+      ),
+      child: _page(s, topH),
+    );
+  }
+
+  Widget _page(ConvState? s, double topH) {
     return GlassPage(
       child: Stack(children: [
         Positioned.fill(

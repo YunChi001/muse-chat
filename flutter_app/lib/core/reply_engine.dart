@@ -22,6 +22,9 @@ class ReplyEngine {
   final Settings settings;
   final AgentHub agents;
 
+  /// 测试可替换模型客户端
+  OpenAiClient Function(String? model)? clientFactory;
+
   /// 「正在一起听」描述（音乐服务提供）
   String? Function()? nowPlaying;
 
@@ -78,7 +81,7 @@ class ReplyEngine {
       actions: actionsPrompt(kBuiltinStickers.map((e) => e.name).toList()),
     );
     final ctx = [ChatMsg('system', sys), ...buildContext(s.messages, c.id, names, group: group, userName: userName)];
-    final client = settings.client(model: c.model);
+    final client = clientFactory?.call(c.model) ?? settings.client(model: c.model);
 
     final start = DateTime.now();
     s.typing.value = LiveTyping(senderId: c.id, thinking: true, thinkingSince: start.millisecondsSinceEpoch);

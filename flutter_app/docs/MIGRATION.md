@@ -37,5 +37,16 @@
 - 折射：`ImageFilter.shader`（仅 Impeller；不支持时自动关闭），RRect / 圆形 SDF，只弯折贴边 6–22px，位移 0–30px（默认 40% = 12px），uniform 用元素真实物理像素矩形，像素对齐。
 - 阴影：只画在轮廓外，极淡。
 
-## 4. 进度
-见 `flutter_app/README.md` 的「进度」一节（每次推送更新）。
+## 4. 进度与未完成
+已完成：见 `flutter_app/README.md`「进度」。§9 自检见 `docs/ACCEPTANCE.md`。
+
+还没移植（旧版有、Flutter 版暂缺）：
+- 动态 / 朋友圈（Moments）、像素小岛（Island）、语音通话页（CallPage，TTS）、记忆管理页（只读展示在角色资料里）、日记 / 信件。
+- 群聊的新建入口（数据层与回复引擎已支持 group，界面上还没有「新建群聊」）。
+- 提醒的系统通知（`<remind>` 目前只落一条系统消息，没有接 local notifications）、定时发送、转发、收藏。
+- 头像裁剪（目前直接取 512px 缩放图）、用户自定义图片表情包（数据表已建，界面未接）。
+- 歌词（LRC）显示、网络歌曲。
+- 12 套主题色（Flutter 版改为「背景决定明暗」：浅色壁纸深色字、深色壁纸浅色字）。
+- 备份导出（目前只支持导入旧版备份）。
+
+需要真机确认：折射着色器在 Impeller（Vulkan / GLES）上的坐标对齐；ColorOS 流体云是否接管 audio_service 的媒体通知；输入法弹出时输入栏的跟随。
