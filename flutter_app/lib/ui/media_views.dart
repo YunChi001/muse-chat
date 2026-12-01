@@ -5,7 +5,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
 
-import 'package:file_picker/file_picker.dart';
+import 'package:file_selector/file_selector.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:material_ui/material_ui.dart';
@@ -76,10 +76,10 @@ Future<Attachment?> pickCamera() async {
 }
 
 Future<Attachment?> pickAnyFile() async {
-  final f = await FilePicker.pickFile();
-  if (f == null || f.path == null) return null;
-  if (await File(f.path!).length() > 200 * 1024 * 1024) throw Exception('文件超过 200MB');
-  return ingest(f.path!, f.name, AttachmentKind.file);
+  final f = await openFile();
+  if (f == null) return null;
+  if (await f.length() > 200 * 1024 * 1024) throw Exception('文件超过 200MB');
+  return ingest(f.path, f.name, AttachmentKind.file);
 }
 
 /// 按住说话录音。

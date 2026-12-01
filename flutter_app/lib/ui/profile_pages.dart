@@ -3,7 +3,7 @@ library;
 
 import 'dart:io';
 
-import 'package:file_picker/file_picker.dart';
+import 'package:file_selector/file_selector.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
@@ -362,9 +362,11 @@ class MusicPage extends StatelessWidget {
             icon: Icons.library_add_outlined,
             tooltip: '导入音乐',
             onTap: () async {
-              final r = await FilePicker.pickFiles(type: FileType.audio);
+              final r = await openFiles(acceptedTypeGroups: const [
+                XTypeGroup(label: '音频', mimeTypes: ['audio/*'], extensions: ['mp3', 'm4a', 'aac', 'flac', 'wav', 'ogg']),
+              ]);
               for (final f in r) {
-                if (f.path != null) await m.importFile(f.path!, f.name);
+                await m.importFile(f.path, f.name);
               }
             },
           ),

@@ -10,7 +10,7 @@ dependencies:
   audio_service: ^0.18.19
   drift: ^2.35.4
   drift_flutter: ^0.3.1
-  file_picker: ^13.4.1
+  file_selector: ^1.1.0
   flutter:
     sdk: flutter
   http: ^1.6.0
