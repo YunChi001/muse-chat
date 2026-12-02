@@ -92,6 +92,19 @@ class Settings extends ChangeNotifier {
   int get updateIgnoredCode => _p.getInt('update.ignored') ?? 0;
   set updateIgnoredCode(int v) => _p.setInt('update.ignored', v);
 
+  /// 开发者：性能诊断（设置 → 关于 连点 5 下显示）。
+  bool get devMode => _p.getBool('dev.mode') ?? false;
+  set devMode(bool v) {
+    _p.setBool('dev.mode', v);
+    notifyListeners();
+  }
+
+  bool get perfHud => _p.getBool('dev.perfHud') ?? false;
+  set perfHud(bool v) => _p.setBool('dev.perfHud', v);
+
+  bool get perfOverlay => _p.getBool('dev.perfOverlay') ?? false;
+  set perfOverlay(bool v) => _p.setBool('dev.perfOverlay', v);
+
   void _set(String k, String v) {
     _p.setString(k, v);
     notifyListeners();

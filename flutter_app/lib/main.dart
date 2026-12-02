@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'core/agent_hub.dart';
+import 'core/perf.dart';
 import 'core/reply_engine.dart';
 import 'data/chat_store.dart';
 import 'data/db.dart';
@@ -23,6 +24,8 @@ Future<void> main() async {
     systemNavigationBarContrastEnforced: false,
   ));
   final settings = await Settings.load();
+  PerfFlags.hud.value = settings.perfHud;
+  PerfFlags.overlay.value = settings.perfOverlay;
   final db = AppDb();
   final store = ChatStore(db);
   final glass = GlassController(
@@ -64,7 +67,19 @@ class MuseApp extends StatelessWidget {
       services: services,
       child: GlassScope(
         controller: services.glass,
-        child: MaterialApp(
+        child: ValueListenableBuilder<bool>(
+          valueListenable: PerfFlags.overlay,
+          builder: (context, perfOverlay, _) => MaterialApp(
+          showPerformanceOverlay: perfOverlay,
+          builder: (context, child) => Stack(
+            children: [
+              ?child,
+              ValueListenableBuilder<bool>(
+                valueListenable: PerfFlags.hud,
+                builder: (context, on, _) => on ? const PerfHud() : const SizedBox.shrink(),
+              ),
+            ],
+          ),
           navigatorKey: museNavigatorKey,
           title: '星瞳 Muse',
           debugShowCheckedModeBanner: false,
@@ -81,6 +96,7 @@ class MuseApp extends StatelessWidget {
             ),
           ),
           home: const HomeShell(),
+          ),
         ),
       ),
     );

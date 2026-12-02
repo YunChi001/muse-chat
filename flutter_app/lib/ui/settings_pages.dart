@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../core/llm.dart';
+import '../core/perf.dart';
 import '../core/updater.dart';
 import '../data/backup.dart';
 import '../data/chat_store.dart';
@@ -69,6 +70,8 @@ class _SettingsPageState extends State<SettingsPage> {
   late final _key = TextEditingController(text: s.apiKey);
   late final _model = TextEditingController(text: s.model);
   bool _showKey = false;
+  int _taps = 0;
+  int _lastTap = 0;
   String? _testResult;
   AppVersion? _version;
 
@@ -257,13 +260,70 @@ class _SettingsPageState extends State<SettingsPage> {
           onTap: () => checkForUpdateManually(context, s),
         ),
         const SizedBox(height: 10),
-        GlassPanel(
-          padding: const EdgeInsets.all(16),
-          child: Text(
-            '星瞳 Muse 2.0（Flutter 原生版）\n所有聊天数据只存在本机。',
-            style: glassText(context, size: 13, opacity: 0.65),
+        GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          // 连点 5 下：打开 / 关闭开发者区（性能浮层等）
+          onTap: () {
+            final now = DateTime.now().millisecondsSinceEpoch;
+            _taps = now - _lastTap < 600 ? _taps + 1 : 1;
+            _lastTap = now;
+            if (_taps >= 5) {
+              _taps = 0;
+              setState(() => s.devMode = !s.devMode);
+              toast(context, s.devMode ? '已显示开发者选项' : '已隐藏开发者选项');
+            }
+          },
+          child: GlassPanel(
+            padding: const EdgeInsets.all(16),
+            child: Text(
+              '星瞳 Muse 2.0（Flutter 原生版）\n所有聊天数据只存在本机。',
+              style: glassText(context, size: 13, opacity: 0.65),
+            ),
           ),
         ),
+        if (s.devMode) ...[
+          const SectionLabel('开发者'),
+          GlassTile(
+            title: '帧率浮层',
+            subtitle: '左上角显示 fps、UI / 光栅耗时与刷新率',
+            trailing: GlassSwitch(
+              value: PerfFlags.hud.value,
+              onChanged: (v) => setState(() {
+                PerfFlags.hud.value = v;
+                s.perfHud = v;
+              }),
+            ),
+          ),
+          const SizedBox(height: 10),
+          GlassTile(
+            title: '性能曲线',
+            subtitle: 'Flutter PerformanceOverlay（上：光栅线程，下：UI 线程）',
+            trailing: GlassSwitch(
+              value: PerfFlags.overlay.value,
+              onChanged: (v) => setState(() {
+                PerfFlags.overlay.value = v;
+                s.perfOverlay = v;
+              }),
+            ),
+          ),
+          const SizedBox(height: 10),
+          GlassTile(
+            title: '屏幕刷新率',
+            subtitle: '查看当前刷新模式（应为屏幕最高档，如 120Hz）',
+            onTap: () async {
+              await DisplayInfo.requestMax();
+              final d = await DisplayInfo.load();
+              if (!context.mounted) return;
+              toast(
+                context,
+                d == null
+                    ? '读取失败（非 Android？）'
+                    : '当前 ${d.refreshRate.toStringAsFixed(0)}Hz · 渲染 $rendererLabel\n'
+                        '模式 ${d.modeId}（请求 ${d.preferredModeId}）\n${d.modes.join('，')}',
+              );
+            },
+          ),
+        ],
       ],
     );
   }

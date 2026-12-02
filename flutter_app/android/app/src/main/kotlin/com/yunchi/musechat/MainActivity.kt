@@ -4,6 +4,8 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
+import android.view.Display
 import android.provider.Settings
 import androidx.core.content.FileProvider
 import com.ryanheise.audioservice.AudioServiceActivity
@@ -13,8 +15,73 @@ import java.io.File
 
 // 继承 AudioServiceActivity：系统媒体会话（通知栏 / 锁屏 / ColorOS 流体云）由 audio_service 托管。
 class MainActivity : AudioServiceActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        requestMaxRefreshRate()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // ColorOS 等系统对未声明偏好的第三方应用常按 60Hz 跑；每次回前台都重新声明一次。
+        requestMaxRefreshRate()
+    }
+
+    private fun currentDisplay(): Display? =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) display
+        else @Suppress("DEPRECATION") windowManager.defaultDisplay
+
+    /// 选与当前分辨率相同、刷新率最高的显示模式，写进窗口属性（等同 flutter_displaymode 的 setHighRefreshRate）。
+    private fun requestMaxRefreshRate() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return
+        try {
+            val d = currentDisplay() ?: return
+            val cur = d.mode
+            val best = d.supportedModes
+                .filter { it.physicalWidth == cur.physicalWidth && it.physicalHeight == cur.physicalHeight }
+                .maxByOrNull { it.refreshRate } ?: return
+            val lp = window.attributes
+            if (lp.preferredDisplayModeId != best.modeId || lp.preferredRefreshRate != best.refreshRate) {
+                lp.preferredDisplayModeId = best.modeId
+                lp.preferredRefreshRate = best.refreshRate
+                window.attributes = lp
+            }
+        } catch (_: Exception) {
+        }
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        // 性能诊断：屏幕刷新模式
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "musechat/perf").setMethodCallHandler { call, result ->
+            try {
+                when (call.method) {
+                    "requestMaxRefreshRate" -> {
+                        requestMaxRefreshRate()
+                        result.success(true)
+                    }
+                    "display" -> {
+                        val d = currentDisplay()
+                        if (d == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
+                            result.success(null)
+                        } else {
+                            result.success(
+                                mapOf(
+                                    "refreshRate" to d.refreshRate.toDouble(),
+                                    "modeId" to d.mode.modeId,
+                                    "preferredModeId" to window.attributes.preferredDisplayModeId,
+                                    "modes" to d.supportedModes.map {
+                                        "#${it.modeId} ${it.physicalWidth}×${it.physicalHeight}@${"%.0f".format(it.refreshRate)}Hz"
+                                    },
+                                )
+                            )
+                        }
+                    }
+                    else -> result.notImplemented()
+                }
+            } catch (e: Exception) {
+                result.error("PERF", e.message ?: e.javaClass.simpleName, null)
+            }
+        }
         // 自更新：安装权限检查 / 跳设置 / 调起系统安装器 / 浏览器兜底
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "musechat/updater").setMethodCallHandler { call, result ->
             try {
