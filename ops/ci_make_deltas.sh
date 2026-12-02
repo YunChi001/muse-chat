@@ -35,10 +35,13 @@ if ! ls delta/hist/MuseChat-*.apk >/dev/null 2>&1; then
 fi
 
 # 自家服务器上的那一版（可能 GitHub 已没有）
-if curl -fsS -m 15 "${SERVER_BASE}version.json" -o delta/boot/server.json 2>/dev/null; then
+if ! curl -fsS -m 15 "${SERVER_BASE}version.json" -o delta/boot/server.json 2>/dev/null; then
+  echo "自家服务器 version.json 取不到（CI 到国内服务器常超时），跳过服务器基线"
+else
   S_CODE=$(jq -r '.versionCode // empty' delta/boot/server.json || true)
   S_APK=$(jq -r '.apk // empty' delta/boot/server.json || true)
   S_SHA=$(jq -r '.apkSha256 // empty' delta/boot/server.json || true)
+  echo "自家服务器当前 build：${S_CODE:-?}"
   if [ -n "$S_CODE" ] && [ -n "$S_APK" ] && [ -n "$S_SHA" ] && [ "$S_CODE" -lt "$NEW_CODE" ] && [ ! -f "delta/hist/MuseChat-${S_CODE}.apk" ]; then
     case "$S_APK" in http*) S_URL="$S_APK" ;; *) S_URL="${SERVER_BASE}${S_APK}" ;; esac
     if curl -fsS -m 240 "$S_URL" -o "delta/boot/s.apk" 2>/dev/null && [ "$(sha256sum delta/boot/s.apk | cut -d' ' -f1)" = "$S_SHA" ]; then

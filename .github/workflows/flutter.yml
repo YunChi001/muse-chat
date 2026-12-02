@@ -148,6 +148,12 @@ jobs:
               --notes "CI 用来生成增量包的历史 APK（最近 ${KEEP} 个 build）。请装 flutter-preview，不要装这里的包。"
           fi
           gh release upload flutter-history "delta/MuseChat-${BUILD_NUMBER}.apk" --clobber
+          # 本次从 flutter-preview / 自家服务器补进来的基线也存进去（下次还能对它们出差分）
+          HAVE=$(gh release view flutter-history --json assets -q '.assets[].name')
+          for f in delta/hist/MuseChat-*.apk; do
+            [ -e "$f" ] || continue
+            echo "$HAVE" | grep -qx "$(basename "$f")" || gh release upload flutter-history "$f"
+          done
           for old in $(gh release view flutter-history --json assets -q '.assets[].name' | grep -E '^MuseChat-[0-9]+\.apk$' | sed -E 's/MuseChat-([0-9]+)\.apk/\1/' | sort -rn | tail -n +$((KEEP + 1))); do
             gh release delete-asset flutter-history "MuseChat-${old}.apk" -y || true
           done
