@@ -39,3 +39,12 @@ flutter:
   assets:
     - assets/bg/
     - assets/icon.png
+
+# sqlite3 构建钩子改走自家服务器镜像：官方 GitHub release 下载曾以 jwt:expired
+# 连续打挂 CI（2026-12-02 运行 #12/#13）。镜像文件与包内 asset_hashes 的 sha256 一致，
+# 钩子下载后仍会验哈希。镜像目录：star2 pb_public/sqlite3-assets/<tag>/
+hooks:
+  user_defines:
+    sqlite3:
+      source: sqlite3
+      url_pattern: "http://39.107.40.172:8090/sqlite3-assets/$RELEASE_TAG/$FILENAME"
