@@ -51,6 +51,35 @@ class MainActivity : AudioServiceActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        // 系统通知：提醒 / 定时消息
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "musechat/notify").setMethodCallHandler { call, result ->
+            try {
+                when (call.method) {
+                    "requestPermission" -> {
+                        if (Build.VERSION.SDK_INT >= 33 && !Notifier.canPost(this)) {
+                            requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 7301)
+                        }
+                        result.success(Notifier.canPost(this))
+                    }
+                    "show" -> {
+                        Notifier.show(this, call.argument<Int>("id") ?: 0, call.argument<String>("title") ?: "", call.argument<String>("body") ?: "")
+                        result.success(true)
+                    }
+                    "schedule" -> {
+                        val at = (call.argument<Number>("at") ?: 0).toLong()
+                        Notifier.schedule(this, call.argument<Int>("id") ?: 0, at, call.argument<String>("title") ?: "", call.argument<String>("body") ?: "")
+                        result.success(true)
+                    }
+                    "cancel" -> {
+                        Notifier.cancel(this, call.argument<Int>("id") ?: 0)
+                        result.success(true)
+                    }
+                    else -> result.notImplemented()
+                }
+            } catch (e: Exception) {
+                result.error("NOTIFY", e.message ?: e.javaClass.simpleName, null)
+            }
+        }
         // 性能诊断：屏幕刷新模式
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "musechat/perf").setMethodCallHandler { call, result ->
             try {

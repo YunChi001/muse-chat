@@ -11,6 +11,7 @@ import '../data/models.dart';
 import '../data/settings.dart';
 import 'actions.dart';
 import 'agent_hub.dart';
+import 'jobs.dart';
 import 'llm.dart';
 import 'prompt.dart';
 import 'splitter.dart';
@@ -242,6 +243,8 @@ class ReplyEngine {
               id: newId('s'), convId: conv.id, senderId: 'system', type: MsgType.system, content: '${c.name} 拍了拍你', createdAt: nowMs()));
         case RemindAction(:final at, :final title):
           final hh = '${at.month}月${at.day}日 ${at.hour.toString().padLeft(2, '0')}:${at.minute.toString().padLeft(2, '0')}';
+          // 真提醒：到点系统通知（旧版 lib/notify.ts 的原生版）
+          if (at.isAfter(DateTime.now())) await addReminder(store, at: at, title: title, convId: conv.id, characterId: c.id);
           await store.addMessage(Message(
               id: newId('s'), convId: conv.id, senderId: 'system', type: MsgType.system, content: '${c.name} 帮你定了提醒：$hh $title', createdAt: nowMs()));
       }

@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'core/agent_hub.dart';
+import 'core/jobs.dart';
 import 'core/perf.dart';
 import 'core/reply_engine.dart';
 import 'data/chat_store.dart';
@@ -44,6 +45,8 @@ Future<void> main() async {
   final services = Services(settings: settings, store: store, engine: engine, agents: agents, glass: glass);
   runApp(MuseApp(services: services));
   agents.connectAll();
+  // 提醒通知 + 定时发送
+  unawaited(BackgroundJobs(store: store, onSend: engine.onUserMessage).start());
   // 自更新：首帧后几秒检查（≤ 每 6 小时一次），不阻塞启动
   scheduleAutoUpdateCheck(museNavigatorKey, settings);
   // 媒体会话在首帧之后再起，避免拖慢启动

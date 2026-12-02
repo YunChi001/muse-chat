@@ -8,6 +8,8 @@
     <uses-permission android:name="android.permission.CAMERA"/>
     <!-- 应用内自更新：调起系统安装器 -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
+    <!-- 提醒 / 定时消息：到点系统通知（精确闹钟不给时退回非精确） -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/>
     <application
         android:label="星瞳"
         android:name="${applicationName}"
@@ -53,6 +55,7 @@
                 <action android:name="android.intent.action.MEDIA_BUTTON"/>
             </intent-filter>
         </receiver>
+        <receiver android:name=".ReminderReceiver" android:exported="false"/>
         <!-- 自更新：把缓存目录里的 APK 交给系统安装器 -->
         <provider
             android:name=".UpdateFileProvider"
