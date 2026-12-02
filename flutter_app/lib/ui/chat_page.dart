@@ -680,17 +680,17 @@ class _MessageList extends StatelessWidget {
                 prev == null || m.createdAt - prev.createdAt > 5 * 60 * 1000;
             final showAvatar =
                 showTime || prev.senderId != m.senderId || prev.isSystem;
-            return RepaintBoundary(
+            // 无逐项 RepaintBoundary：气泡随列表整体光栅（UI 底层重构口径）；
+            // key 直接挂 MessageItem，findChildIndexCallback 语义不变。
+            return MessageItem(
               key: ValueKey<String>(m.id),
-              child: MessageItem(
-                state: state,
-                message: m,
-                showAvatar: showAvatar,
-                showTime: showTime,
-                onReply: onReply,
-                onMenu: onMenu,
-                onRetry: onRetry,
-              ),
+              state: state,
+              message: m,
+              showAvatar: showAvatar,
+              showTime: showTime,
+              onReply: onReply,
+              onMenu: onMenu,
+              onRetry: onRetry,
             );
           },
         );
@@ -832,109 +832,107 @@ class _MenuRoute extends PopupRoute<String> {
     ];
     return GlassScope(
       controller: glass,
-      child: BackdropGroup(
-        child: Stack(
-          children: [
-            Positioned(
-              top: top,
-              left: me ? null : 56,
-              right: me ? 56 : null,
-              child: FadeTransition(
-                opacity: a,
-                child: ScaleTransition(
-                  scale: Tween(begin: 0.92, end: 1.0).animate(
-                    CurvedAnimation(parent: a, curve: Curves.easeOutBack),
-                  ),
-                  alignment: me ? Alignment.topRight : Alignment.topLeft,
-                  child: Column(
-                    crossAxisAlignment: me
-                        ? CrossAxisAlignment.end
-                        : CrossAxisAlignment.start,
-                    children: [
-                      GlassPanel(
-                        shape: const GlassShape.rrect(24),
-                        emphasis: 0.5,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 6,
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
+      child: Stack(
+        children: [
+          Positioned(
+            top: top,
+            left: me ? null : 56,
+            right: me ? 56 : null,
+            child: FadeTransition(
+              opacity: a,
+              child: ScaleTransition(
+                scale: Tween(begin: 0.92, end: 1.0).animate(
+                  CurvedAnimation(parent: a, curve: Curves.easeOutBack),
+                ),
+                alignment: me ? Alignment.topRight : Alignment.topLeft,
+                child: Column(
+                  crossAxisAlignment: me
+                      ? CrossAxisAlignment.end
+                      : CrossAxisAlignment.start,
+                  children: [
+                    GlassPanel(
+                      shape: const GlassShape.rrect(24),
+                      emphasis: 0.5,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 6,
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          for (final e in const [
+                            '❤️',
+                            '😂',
+                            '😮',
+                            '😢',
+                            '👍',
+                            '🙏',
+                          ])
+                            Pressable(
+                              onTap: () =>
+                                  Navigator.of(context).pop('react:$e'),
+                              child: Padding(
+                                padding: const EdgeInsets.all(6),
+                                child: Text(
+                                  e,
+                                  style: const TextStyle(fontSize: 24),
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    GlassPanel(
+                      shape: const GlassShape.rrect(20),
+                      emphasis: 0.55,
+                      padding: const EdgeInsets.symmetric(vertical: 6),
+                      child: IntrinsicWidth(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            for (final e in const [
-                              '❤️',
-                              '😂',
-                              '😮',
-                              '😢',
-                              '👍',
-                              '🙏',
-                            ])
+                            for (final it in items)
                               Pressable(
-                                onTap: () =>
-                                    Navigator.of(context).pop('react:$e'),
+                                scale: 0.97,
+                                onTap: () => Navigator.of(context).pop(it.$3),
                                 child: Padding(
-                                  padding: const EdgeInsets.all(6),
-                                  child: Text(
-                                    e,
-                                    style: const TextStyle(fontSize: 24),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 18,
+                                    vertical: 10,
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      Icon(
+                                        it.$2,
+                                        size: 19,
+                                        color: it.$3 == 'delete'
+                                            ? const Color(0xFFE5546F)
+                                            : glassFg(context),
+                                      ),
+                                      const SizedBox(width: 12),
+                                      Text(
+                                        it.$1,
+                                        style: glassText(context, size: 15)
+                                            .copyWith(
+                                              color: it.$3 == 'delete'
+                                                  ? const Color(0xFFE5546F)
+                                                  : null,
+                                            ),
+                                      ),
+                                    ],
                                   ),
                                 ),
                               ),
                           ],
                         ),
                       ),
-                      const SizedBox(height: 8),
-                      GlassPanel(
-                        shape: const GlassShape.rrect(20),
-                        emphasis: 0.55,
-                        padding: const EdgeInsets.symmetric(vertical: 6),
-                        child: IntrinsicWidth(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              for (final it in items)
-                                Pressable(
-                                  scale: 0.97,
-                                  onTap: () => Navigator.of(context).pop(it.$3),
-                                  child: Padding(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 18,
-                                      vertical: 10,
-                                    ),
-                                    child: Row(
-                                      children: [
-                                        Icon(
-                                          it.$2,
-                                          size: 19,
-                                          color: it.$3 == 'delete'
-                                              ? const Color(0xFFE5546F)
-                                              : glassFg(context),
-                                        ),
-                                        const SizedBox(width: 12),
-                                        Text(
-                                          it.$1,
-                                          style: glassText(context, size: 15)
-                                              .copyWith(
-                                                color: it.$3 == 'delete'
-                                                    ? const Color(0xFFE5546F)
-                                                    : null,
-                                              ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
               ),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

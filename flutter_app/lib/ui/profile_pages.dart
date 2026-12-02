@@ -51,7 +51,7 @@ class _Body extends StatelessWidget {
       child: Stack(
         children: [
           Positioned.fill(
-            child: ListView(
+            child: ListView.builder(
               keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
               padding: EdgeInsets.fromLTRB(
                 14,
@@ -59,7 +59,8 @@ class _Body extends StatelessWidget {
                 14,
                 MediaQuery.paddingOf(context).bottom + 24 + kb,
               ),
-              children: children,
+              itemCount: children.length,
+              itemBuilder: (context, i) => children[i],
             ),
           ),
           Positioned(

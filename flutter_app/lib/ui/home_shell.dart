@@ -441,63 +441,76 @@ class ContactsView extends StatelessWidget {
       builder: (context, _) {
         final chars = svc.store.characters.values.toList()
           ..sort((a, b) => (b.builtin ? 1 : 0) - (a.builtin ? 1 : 0));
-        return ListView(
-          padding: EdgeInsets.only(bottom: _tabBarSpace(context)),
-          children: [
-            _LargeTitle(
-              '联系人',
-              actions: [
-                GlassRoundButton(
-                  icon: Icons.person_add_alt_rounded,
-                  tooltip: '新角色',
-                  onTap: () => push(context, const CharacterEditPage()),
-                ),
-              ],
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(14, 4, 14, 0),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: GlassPillButton(
-                      label: '邀请 AI',
-                      icon: Icons.link_rounded,
-                      expand: true,
-                      onTap: () => push(context, const InviteAgentPage()),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: GlassPillButton(
-                      label: '新建群聊',
-                      icon: Icons.groups_outlined,
-                      expand: true,
-                      onTap: () => _newGroup(context),
-                    ),
+        // builder 化：角色行走 SliverList.builder，其余结构/间距与旧 ListView 逐项一致。
+        return CustomScrollView(
+          slivers: [
+            SliverToBoxAdapter(
+              child: _LargeTitle(
+                '联系人',
+                actions: [
+                  GlassRoundButton(
+                    icon: Icons.person_add_alt_rounded,
+                    tooltip: '新角色',
+                    onTap: () => push(context, const CharacterEditPage()),
                   ),
                 ],
               ),
             ),
-            const SizedBox(height: 10),
-            for (final c in chars)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
-                child: GlassTile(
-                  title: c.name,
-                  subtitle:
-                      c.signature ??
-                      (c.agent != null ? '外部 Agent' : c.relationship),
-                  leading: Avatar(avatar: c.avatar, name: c.name, size: 44),
-                  trailing: GlassRoundButton(
-                    icon: Icons.chat_bubble_outline_rounded,
-                    size: 36,
-                    tooltip: '聊天',
-                    onTap: () async =>
-                        onOpen((await svc.store.directWith(c)).id),
-                  ),
-                  onTap: () => push(context, CharacterPage(characterId: c.id)),
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(14, 4, 14, 0),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: GlassPillButton(
+                        label: '邀请 AI',
+                        icon: Icons.link_rounded,
+                        expand: true,
+                        onTap: () => push(context, const InviteAgentPage()),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: GlassPillButton(
+                        label: '新建群聊',
+                        icon: Icons.groups_outlined,
+                        expand: true,
+                        onTap: () => _newGroup(context),
+                      ),
+                    ),
+                  ],
                 ),
               ),
+            ),
+            const SliverToBoxAdapter(child: SizedBox(height: 10)),
+            SliverPadding(
+              padding: EdgeInsets.only(bottom: _tabBarSpace(context)),
+              sliver: SliverList.builder(
+                itemCount: chars.length,
+                itemBuilder: (context, i) {
+                  final c = chars[i];
+                  return Padding(
+                    padding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
+                    child: GlassTile(
+                      title: c.name,
+                      subtitle:
+                          c.signature ??
+                          (c.agent != null ? '外部 Agent' : c.relationship),
+                      leading: Avatar(avatar: c.avatar, name: c.name, size: 44),
+                      trailing: GlassRoundButton(
+                        icon: Icons.chat_bubble_outline_rounded,
+                        size: 36,
+                        tooltip: '聊天',
+                        onTap: () async =>
+                            onOpen((await svc.store.directWith(c)).id),
+                      ),
+                      onTap: () =>
+                          push(context, CharacterPage(characterId: c.id)),
+                    ),
+                  );
+                },
+              ),
+            ),
           ],
         );
       },
@@ -515,114 +528,116 @@ class MeView extends StatelessWidget {
       builder: (context, _) {
         final s = svc.settings;
         final st = s.status;
-        return ListView(
-          padding: EdgeInsets.only(bottom: _tabBarSpace(context)),
-          children: [
-            _LargeTitle(
-              '我',
-              actions: [
-                GlassRoundButton(
-                  icon: Icons.settings_outlined,
-                  tooltip: '设置',
+        final children = <Widget>[
+          _LargeTitle(
+            '我',
+            actions: [
+              GlassRoundButton(
+                icon: Icons.settings_outlined,
+                tooltip: '设置',
+                onTap: () => push(context, const SettingsPage()),
+              ),
+            ],
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 6, 14, 0),
+            child: Pressable(
+              scale: 0.98,
+              onTap: () => push(context, const MyProfilePage()),
+              child: GlassPanel(
+                padding: const EdgeInsets.all(18),
+                child: Row(
+                  children: [
+                    Avatar(avatar: s.userAvatar, name: s.userName, size: 64),
+                    const SizedBox(width: 16),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            s.userName,
+                            style: glassText(
+                              context,
+                              size: 22,
+                              weight: FontWeight.w800,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            '${st.emoji ?? '●'} ${st.label}',
+                            style: glassText(context, size: 14, opacity: 0.7),
+                          ),
+                          if (s.signature.isNotEmpty)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 4),
+                              child: Text(
+                                s.signature,
+                                maxLines: 2,
+                                style: glassText(
+                                  context,
+                                  size: 13,
+                                  opacity: 0.6,
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                    Icon(
+                      Icons.chevron_right_rounded,
+                      color: glassFg(context, opacity: 0.4),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            child: Column(
+              children: [
+                GlassTile(
+                  title: '一起听歌',
+                  subtitle: svc.music?.current?.title ?? '导入本地音乐，和 TA 一起听',
+                  leading: Icon(
+                    Icons.headphones_rounded,
+                    color: glassFg(context),
+                  ),
+                  onTap: () => push(context, const MusicPage()),
+                ),
+                const SizedBox(height: 10),
+                GlassTile(
+                  title: '背景',
+                  subtitle: '照片 / 渐变 / 相册',
+                  leading: Icon(
+                    Icons.wallpaper_rounded,
+                    color: glassFg(context),
+                  ),
+                  onTap: () => push(context, const BackgroundPickerPage()),
+                ),
+                const SizedBox(height: 10),
+                GlassTile(
+                  title: '邀请 AI 加入',
+                  subtitle: '让你自己的 Agent 用房间码加入，无需 API Key',
+                  leading: Icon(Icons.link_rounded, color: glassFg(context)),
+                  onTap: () => push(context, const InviteAgentPage()),
+                ),
+                const SizedBox(height: 10),
+                GlassTile(
+                  title: '设置',
+                  subtitle: '模型、聊天、外观',
+                  leading: Icon(Icons.tune_rounded, color: glassFg(context)),
                   onTap: () => push(context, const SettingsPage()),
                 ),
               ],
             ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(14, 6, 14, 0),
-              child: Pressable(
-                scale: 0.98,
-                onTap: () => push(context, const MyProfilePage()),
-                child: GlassPanel(
-                  padding: const EdgeInsets.all(18),
-                  child: Row(
-                    children: [
-                      Avatar(avatar: s.userAvatar, name: s.userName, size: 64),
-                      const SizedBox(width: 16),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              s.userName,
-                              style: glassText(
-                                context,
-                                size: 22,
-                                weight: FontWeight.w800,
-                              ),
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              '${st.emoji ?? '●'} ${st.label}',
-                              style: glassText(context, size: 14, opacity: 0.7),
-                            ),
-                            if (s.signature.isNotEmpty)
-                              Padding(
-                                padding: const EdgeInsets.only(top: 4),
-                                child: Text(
-                                  s.signature,
-                                  maxLines: 2,
-                                  style: glassText(
-                                    context,
-                                    size: 13,
-                                    opacity: 0.6,
-                                  ),
-                                ),
-                              ),
-                          ],
-                        ),
-                      ),
-                      Icon(
-                        Icons.chevron_right_rounded,
-                        color: glassFg(context, opacity: 0.4),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(height: 12),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14),
-              child: Column(
-                children: [
-                  GlassTile(
-                    title: '一起听歌',
-                    subtitle: svc.music?.current?.title ?? '导入本地音乐，和 TA 一起听',
-                    leading: Icon(
-                      Icons.headphones_rounded,
-                      color: glassFg(context),
-                    ),
-                    onTap: () => push(context, const MusicPage()),
-                  ),
-                  const SizedBox(height: 10),
-                  GlassTile(
-                    title: '背景',
-                    subtitle: '照片 / 渐变 / 相册',
-                    leading: Icon(
-                      Icons.wallpaper_rounded,
-                      color: glassFg(context),
-                    ),
-                    onTap: () => push(context, const BackgroundPickerPage()),
-                  ),
-                  const SizedBox(height: 10),
-                  GlassTile(
-                    title: '邀请 AI 加入',
-                    subtitle: '让你自己的 Agent 用房间码加入，无需 API Key',
-                    leading: Icon(Icons.link_rounded, color: glassFg(context)),
-                    onTap: () => push(context, const InviteAgentPage()),
-                  ),
-                  const SizedBox(height: 10),
-                  GlassTile(
-                    title: '设置',
-                    subtitle: '模型、聊天、外观',
-                    leading: Icon(Icons.tune_rounded, color: glassFg(context)),
-                    onTap: () => push(context, const SettingsPage()),
-                  ),
-                ],
-              ),
-            ),
-          ],
+          ),
+        ];
+        return ListView.builder(
+          padding: EdgeInsets.only(bottom: _tabBarSpace(context)),
+          itemCount: children.length,
+          itemBuilder: (context, i) => children[i],
         );
       },
     );
