@@ -295,9 +295,8 @@ class ChatListView extends StatelessWidget {
                 itemCount: convs.length,
                 itemBuilder: (context, i) => Padding(
                   padding: const EdgeInsets.only(bottom: 10),
-                  child: RepaintBoundary(
-                    child: _ConvTile(conv: convs[i], onOpen: onOpen),
-                  ),
+                  // 无逐项 RepaintBoundary：卡片随列表整体光栅（UI 底层重构口径）。
+                  child: _ConvTile(conv: convs[i], onOpen: onOpen),
                 ),
               ),
             ),
