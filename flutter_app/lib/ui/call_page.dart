@@ -231,7 +231,7 @@ class _CallPageState extends State<CallPage> {
                           onSubmitted: (_) => _send(),
                           textInputAction: TextInputAction.send,
                           style: glassText(context, size: 16),
-                          cursorColor: kAccent,
+                          cursorColor: accentOf(context),
                           decoration: InputDecoration(
                             border: InputBorder.none,
                             hintText: '说点什么…',

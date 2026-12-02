@@ -785,7 +785,7 @@ class _LyricsViewState extends State<LyricsView> {
               key: ValueKey(_idx),
               textAlign: TextAlign.center,
               maxLines: 2,
-              style: glassText(context, size: 16, weight: FontWeight.w700).copyWith(color: kAccent),
+              style: glassText(context, size: 16, weight: FontWeight.w700).copyWith(color: accentOf(context)),
             ),
           ),
           const SizedBox(height: 4),

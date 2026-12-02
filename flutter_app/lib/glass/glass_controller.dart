@@ -13,6 +13,7 @@ import 'package:flutter/widgets.dart';
 import 'background.dart';
 import 'glass_params.dart';
 import 'light_field.dart';
+import 'muse_theme.dart';
 
 class GlassController extends ChangeNotifier {
   GlassController({
@@ -20,8 +21,36 @@ class GlassController extends ChangeNotifier {
     BackgroundSpec? background,
     this.onParamsChanged,
     this.onBackgroundChanged,
+    MuseTheme theme = kDefaultTheme,
+    this.onThemeChanged,
   }) : _params = params,
+       _theme = theme,
        _background = background ?? kBuiltinBackgrounds.first;
+
+  final void Function(MuseTheme)? onThemeChanged;
+
+  MuseTheme _theme;
+
+  /// 当前配色主题（强调色 / 气泡色调 / 文字色）。
+  MuseTheme get theme => _theme;
+
+  /// 只在换主题时通知（MaterialApp 的 ThemeData 只订阅这个，调玻璃参数时不重建整棵 App）。
+  late final ValueNotifier<MuseTheme> themeListenable = ValueNotifier(_theme);
+
+  /// 换主题：配色立即生效；[withScene] 时连同主题自带的场景背景一起换。
+  Future<void> setTheme(MuseTheme t, {bool withScene = true}) async {
+    final changed = t.id != _theme.id;
+    _theme = t;
+    if (changed) {
+      onThemeChanged?.call(t);
+      themeListenable.value = t;
+      notifyListeners();
+    }
+    if (withScene && _background.id != t.background) {
+      final bg = kBuiltinBackgrounds.where((b) => b.id == t.background).firstOrNull;
+      if (bg != null) await setBackground(bg);
+    }
+  }
 
   final void Function(GlassParams)? onParamsChanged;
   final void Function(BackgroundSpec)? onBackgroundChanged;
@@ -191,6 +220,7 @@ class GlassController extends ChangeNotifier {
     _frostDebounce?.cancel();
     _image?.dispose();
     _frost?.dispose();
+    themeListenable.dispose();
     super.dispose();
   }
 }

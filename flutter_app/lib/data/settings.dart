@@ -79,6 +79,10 @@ class Settings extends ChangeNotifier {
 
   set glass(GlassParams v) => _p.setString('glass', jsonEncode(v.toJson())); // 不 notify：玻璃自己的控制器负责重绘
 
+  /// 配色主题 id（见 glass/muse_theme.dart；默认 muse = 星瞳原配色）。
+  String get theme => _s('theme', 'muse');
+  set theme(String v) => _p.setString('theme', v); // 不 notify：GlassController 负责通知
+
   String get background => _s('background', 'sunset');
   set background(String v) => _p.setString('background', v);
 

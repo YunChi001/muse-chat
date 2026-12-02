@@ -172,7 +172,7 @@ class _Bubble extends StatelessWidget {
             Container(
               margin: const EdgeInsets.only(bottom: 6),
               padding: const EdgeInsets.only(left: 8),
-              decoration: BoxDecoration(border: Border(left: BorderSide(color: kAccent.withValues(alpha: 0.7), width: 2.5))),
+              decoration: BoxDecoration(border: Border(left: BorderSide(color: accentOf(context).withValues(alpha: 0.7), width: 2.5))),
               child: Text('${m.quote!.name}：${m.quote!.text}',
                   maxLines: 2, overflow: TextOverflow.ellipsis, style: glassText(context, size: 13, opacity: 0.62)),
             ),
@@ -192,8 +192,8 @@ class _Bubble extends StatelessWidget {
             tint: error
                 ? const Color(0x33E5546F)
                 : me
-                    ? kAccent.withValues(alpha: 0.22)
-                    : null,
+                    ? museTheme(context).meTint
+                    : museTheme(context).aiTint,
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
             child: body,
           ),
@@ -273,7 +273,7 @@ class _ThoughtBlockState extends State<ThoughtBlock> {
             padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
               Row(mainAxisSize: MainAxisSize.min, children: [
-                Text('✦', style: TextStyle(color: kAccent.withValues(alpha: 0.9), fontSize: 13)),
+                Text('✦', style: TextStyle(color: accentOf(context).withValues(alpha: 0.9), fontSize: 13)),
                 const SizedBox(width: 6),
                 Text(label, style: glassText(context, size: 13, weight: FontWeight.w600, opacity: 0.7)),
                 const SizedBox(width: 4),

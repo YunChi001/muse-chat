@@ -143,6 +143,8 @@ class GlassPanel extends StatelessWidget {
       0.92,
     );
     var fill = base.withValues(alpha: op);
+    final panelTint = c.theme.panelTint;
+    if (panelTint != null) fill = Color.alphaBlend(panelTint, fill);
     if (tint != null) fill = Color.alphaBlend(tint!, fill);
 
     // 边光层（下）＋内容层（上）：与旧结构同一叠序，内容永远在边光之上、永不被滤镜碰。

@@ -312,8 +312,8 @@ class GlassProgressBar extends StatelessWidget {
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(height / 2),
                 gradient: LinearGradient(colors: [
-                  kAccent.withValues(alpha: value == null ? 0.25 : 0.85),
-                  kAccentPink.withValues(alpha: value == null ? 0.25 : 0.85),
+                  accentOf(context).withValues(alpha: value == null ? 0.25 : 0.85),
+                  accent2Of(context).withValues(alpha: value == null ? 0.25 : 0.85),
                 ]),
               ),
             ),

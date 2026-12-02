@@ -242,7 +242,7 @@ class _WritingTile extends StatelessWidget {
             ],
             if (letter) ...[
               const SizedBox(height: 8),
-              Text('展开阅读 ›', style: glassText(context, size: 12, weight: FontWeight.w600).copyWith(color: kAccent, letterSpacing: 2)),
+              Text('展开阅读 ›', style: glassText(context, size: 12, weight: FontWeight.w600).copyWith(color: accentOf(context), letterSpacing: 2)),
             ],
           ],
         ),

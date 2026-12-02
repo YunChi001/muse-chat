@@ -615,7 +615,7 @@ class _ChatPageState extends State<ChatPage> {
                           shape: const GlassShape.circle(),
                           width: 46,
                           height: 46,
-                          tint: kAccent.withValues(alpha: 0.7),
+                          tint: accentOf(context).withValues(alpha: 0.7),
                           child: const Center(
                             child: Icon(
                               Icons.arrow_upward_rounded,
@@ -672,7 +672,7 @@ class _ChatPageState extends State<ChatPage> {
           focusNode: _focus,
           minLines: 1,
           maxLines: 5,
-          cursorColor: kAccent,
+          cursorColor: accentOf(context),
           textInputAction: _svc.settings.enterToSend
               ? TextInputAction.send
               : TextInputAction.newline,
@@ -712,7 +712,7 @@ class _ChatPageState extends State<ChatPage> {
       builder: (context, rec, _) => GlassPanel(
         shape: const GlassShape.rrect(23),
         height: 46,
-        tint: rec ? kAccentPink.withValues(alpha: 0.35) : null,
+        tint: rec ? accent2Of(context).withValues(alpha: 0.35) : null,
         child: Center(
           child: Text(
             rec ? '松开发送 · 上滑取消' : '按住说话',

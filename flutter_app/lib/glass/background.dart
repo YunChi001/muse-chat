@@ -83,6 +83,10 @@ const List<BackgroundSpec> kBuiltinBackgrounds = [
   AssetBackground('vampire', '暗夜', 'assets/bg/vampire.webp', isDark: true),
   GradientBackground('g-dawn', '晨曦', [Color(0xFFFFE3C9), Color(0xFFF7B5C8), Color(0xFF9FB6F2)]),
   GradientBackground('g-dusk', '暮色', [Color(0xFF241B4B), Color(0xFF6A3E8C), Color(0xFFE88A6B)], isDark: true),
+  // 旧版无照片的三套主题的场景（像素复古 / 纸笺 / 经典绿）
+  GradientBackground('t-pixel', '像素夜', [Color(0xFF2B2340), Color(0xFF3A3058), Color(0xFF2B2340)], isDark: true, begin: Alignment.topCenter, end: Alignment.bottomCenter),
+  GradientBackground('t-paper', '纸笺', [Color(0xFFFBF7EE), Color(0xFFF3EBDB), Color(0xFFEDE2CC)]),
+  GradientBackground('t-classic', '浅灰', [Color(0xFFF2F2F2), Color(0xFFEDEDED), Color(0xFFE6E6E6)], begin: Alignment.topCenter, end: Alignment.bottomCenter),
 ];
 
 /// 加载背景对应的位图（渐变返回 null）。

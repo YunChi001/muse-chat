@@ -8,14 +8,18 @@ import 'package:material_ui/material_ui.dart' show Icons;
 
 import 'glass_controller.dart';
 import 'glass_panel.dart';
+import 'muse_theme.dart';
 
 const Color kAccent = Color(0xFF8E7CFF);
 const Color kAccentPink = Color(0xFFFF8FB8);
 
 /// 当前背景下的前景（文字 / 图标）颜色。
+/// 背景明暗与主题一致时用主题文字色；不一致（如浅色主题配深色壁纸）时退回默认深 / 浅字，保证对比度。
 Color glassFg(BuildContext context, {double opacity = 1}) {
-  final dark = GlassScope.of(context).isDark;
-  return (dark ? const Color(0xFFF7F4FF) : const Color(0xFF1E1A2B)).withValues(alpha: opacity);
+  final g = GlassScope.of(context);
+  final dark = g.isDark;
+  final base = g.theme.dark == dark ? g.theme.text : (dark ? const Color(0xFFF7F4FF) : const Color(0xFF1E1A2B));
+  return base.withValues(alpha: opacity);
 }
 
 /// 按下缩放反馈（transform）。
@@ -152,7 +156,7 @@ class GlassPillButton extends StatelessWidget {
         child: GlassPanel(
           shape: GlassShape.rrect(height / 2),
           height: height,
-          tint: accent ? kAccent.withValues(alpha: 0.72) : null,
+          tint: accent ? accentOf(context).withValues(alpha: 0.72) : null,
           padding: const EdgeInsets.symmetric(horizontal: 18),
           child: Center(widthFactor: 1, child: row),
         ),
@@ -238,8 +242,8 @@ class _GlassSliderState extends State<GlassSlider> {
                         decoration: BoxDecoration(
                           borderRadius: BorderRadius.circular(_h),
                           gradient: LinearGradient(colors: [
-                            kAccent.withValues(alpha: 0.35),
-                            kAccentPink.withValues(alpha: 0.55),
+                            accentOf(context).withValues(alpha: 0.35),
+                            accent2Of(context).withValues(alpha: 0.55),
                           ]),
                         ),
                       ),
@@ -295,7 +299,7 @@ class GlassSwitch extends StatelessWidget {
                 child: Container(
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(h),
-                    gradient: LinearGradient(colors: [kAccent.withValues(alpha: .75), kAccentPink.withValues(alpha: .75)]),
+                    gradient: LinearGradient(colors: [accentOf(context).withValues(alpha: .75), accent2Of(context).withValues(alpha: .75)]),
                   ),
                 ),
               ),

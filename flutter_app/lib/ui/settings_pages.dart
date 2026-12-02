@@ -232,6 +232,12 @@ class _SettingsPageState extends State<SettingsPage> {
         ),
         const SectionLabel('外观'),
         GlassTile(
+          title: '主题',
+          subtitle: '${GlassScope.of(context).theme.name} · 配色与场景（旧版 12 套）',
+          onTap: () => push(context, const ThemePickerPage()),
+        ),
+        const SizedBox(height: 10),
+        GlassTile(
           title: '背景',
           subtitle: '照片 / 渐变 / 相册',
           onTap: () => push(context, const BackgroundPickerPage()),
@@ -540,7 +546,7 @@ class BackgroundPickerPage extends StatelessWidget {
                 child: GlassPanel(
                   padding: const EdgeInsets.all(4),
                   tint: g.background.id == b.id
-                      ? kAccent.withValues(alpha: 0.35)
+                      ? accentOf(context).withValues(alpha: 0.35)
                       : null,
                   child: Column(
                     children: [
@@ -580,6 +586,109 @@ class BackgroundPickerPage extends StatelessWidget {
           ],
         ),
       ],
+    );
+  }
+}
+
+/// 主题选择：默认 + 旧版 Web v1.3.0 的 12 套配色。点选即生效并持久化，
+/// 同时换上主题自带的场景背景（之后可在「背景」里单独换）。
+class ThemePickerPage extends StatelessWidget {
+  const ThemePickerPage({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final g = GlassScope.of(context);
+    final w = MediaQuery.sizeOf(context).width;
+    final cols = w > 700 ? 4 : 2;
+    return _Scaffold(
+      title: '主题',
+      children: [
+        Text('选主题会一并换上它的场景背景；之后仍可在「背景」里单独更换。',
+            style: glassText(context, size: 12, opacity: 0.6)),
+        const SizedBox(height: 12),
+        GridView.count(
+          crossAxisCount: cols,
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          mainAxisSpacing: 10,
+          crossAxisSpacing: 10,
+          childAspectRatio: 1.25,
+          children: [
+            for (final t in kAllThemes)
+              Pressable(
+                key: ValueKey('theme_${t.id}'),
+                onTap: () => g.setTheme(t),
+                child: GlassPanel(
+                  padding: const EdgeInsets.all(10),
+                  tint: g.theme.id == t.id ? t.accent.withValues(alpha: 0.35) : null,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(child: _ThemeSwatch(theme: t)),
+                      const SizedBox(height: 6),
+                      Row(children: [
+                        Expanded(
+                          child: Text(t.name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: glassText(context, size: 13, weight: FontWeight.w700)),
+                        ),
+                        if (g.theme.id == t.id) Icon(Icons.check_rounded, size: 16, color: glassFg(context)),
+                      ]),
+                      Text(t.en, style: glassText(context, size: 11, opacity: 0.55)),
+                    ],
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+/// 主题预览：底色上两只小气泡（对方 / 我方）+ 强调色圆点。
+class _ThemeSwatch extends StatelessWidget {
+  const _ThemeSwatch({required this.theme});
+  final MuseTheme theme;
+
+  @override
+  Widget build(BuildContext context) {
+    final (bg, ai, me) = theme.preview;
+    Widget bubble(Color c, {required bool right}) => Align(
+          alignment: right ? Alignment.centerRight : Alignment.centerLeft,
+          child: Container(
+            width: 54,
+            height: 14,
+            decoration: BoxDecoration(color: c, borderRadius: BorderRadius.circular(7)),
+          ),
+        );
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(12),
+      child: DecoratedBox(
+        decoration: BoxDecoration(color: bg),
+        child: Padding(
+          padding: const EdgeInsets.all(8),
+          child: Stack(children: [
+            Column(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
+              bubble(ai, right: false),
+              bubble(me, right: true),
+            ]),
+            Positioned(
+              right: 0,
+              top: 0,
+              child: Container(
+                width: 12,
+                height: 12,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: LinearGradient(colors: [theme.accent2, theme.accent]),
+                ),
+              ),
+            ),
+          ]),
+        ),
+      ),
     );
   }
 }

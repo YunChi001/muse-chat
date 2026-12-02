@@ -258,7 +258,7 @@ class GlassField extends StatelessWidget {
         obscureText: obscure,
         keyboardType: keyboardType,
         onSubmitted: onSubmitted,
-        cursorColor: kAccent,
+        cursorColor: accentOf(context),
         style: glassText(context, size: 15),
         decoration: InputDecoration(
           border: InputBorder.none,

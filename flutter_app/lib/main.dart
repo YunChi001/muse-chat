@@ -36,6 +36,8 @@ Future<void> main() async {
     background: BackgroundSpec.decode(settings.background),
     onParamsChanged: (p) => settings.glass = p,
     onBackgroundChanged: (b) => settings.background = b.encode(),
+    theme: themeById(settings.theme),
+    onThemeChanged: (t) => settings.theme = t.id,
   );
   await Future.wait([
     GlassShaders.load(),
@@ -76,7 +78,9 @@ class MuseApp extends StatelessWidget {
         controller: services.glass,
         child: ValueListenableBuilder<bool>(
           valueListenable: PerfFlags.overlay,
-          builder: (context, perfOverlay, _) => MaterialApp(
+          builder: (context, perfOverlay, _) => ValueListenableBuilder<MuseTheme>(
+          valueListenable: services.glass.themeListenable,
+          builder: (context, museTheme, _) => MaterialApp(
           showPerformanceOverlay: perfOverlay,
           builder: (context, child) => Stack(
             children: [
@@ -92,17 +96,18 @@ class MuseApp extends StatelessWidget {
           debugShowCheckedModeBanner: false,
           theme: ThemeData(
             useMaterial3: true,
-            colorScheme: ColorScheme.fromSeed(seedColor: kAccent),
+            colorScheme: ColorScheme.fromSeed(seedColor: museTheme.accent),
             scaffoldBackgroundColor: const Color(0x00000000),
             splashFactory: NoSplash.splashFactory,
             highlightColor: const Color(0x00000000),
             textSelectionTheme: TextSelectionThemeData(
-              cursorColor: kAccent,
-              selectionColor: kAccent.withValues(alpha: 0.3),
-              selectionHandleColor: kAccent,
+              cursorColor: museTheme.accent,
+              selectionColor: museTheme.accent.withValues(alpha: 0.3),
+              selectionHandleColor: museTheme.accent,
             ),
           ),
           home: const HomeShell(),
+          ),
           ),
         ),
       ),
