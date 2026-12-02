@@ -79,7 +79,10 @@ class ReplyEngine {
       groupMembers: group ? conv.memberIds.map((id) => store.characters[id]).whereType<Character>().toList() : const [],
       innerThoughts: settings.innerThoughts,
       nowPlaying: nowPlaying?.call(),
-      actions: actionsPrompt(kBuiltinStickers.map((e) => e.name).toList()),
+      actions: actionsPrompt([
+        ...store.extras.stickers.items.map((e) => e.name).where((n) => n.isNotEmpty),
+        ...kBuiltinStickers.map((e) => e.name),
+      ]),
     );
     final ctx = [ChatMsg('system', sys), ...buildContext(s.messages, c.id, names, group: group, userName: userName)];
     final client = clientFactory?.call(c.model) ?? settings.client(model: c.model);
@@ -235,9 +238,18 @@ class ReplyEngine {
               kind: 'custom', text: text, emoji: emoji, until: minutes == null ? null : nowMs() + minutes * 60000);
           await store.upsertCharacter(c);
         case StickerAction(:final name):
+          // 先找用户自己加的图片表情，再找内置团子
+          final mine = store.extras.stickers.items.where((e) => e.name == name.trim()).firstOrNull;
           final st = stickerByName(name);
           await store.addMessage(Message(
-              id: newId('m'), convId: conv.id, senderId: c.id, type: MsgType.sticker, content: st?.name ?? name, createdAt: nowMs(), turnId: turnId));
+              id: newId('m'),
+              convId: conv.id,
+              senderId: c.id,
+              type: MsgType.sticker,
+              content: mine?.name ?? st?.name ?? name,
+              createdAt: nowMs(),
+              turnId: turnId,
+              extra: mine == null ? const {} : {'path': mine.path}));
         case NudgeAction():
           await store.addMessage(Message(
               id: newId('s'), convId: conv.id, senderId: 'system', type: MsgType.system, content: '${c.name} 拍了拍你', createdAt: nowMs()));

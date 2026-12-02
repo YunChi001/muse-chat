@@ -3,8 +3,11 @@
 library;
 
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/stickers.dart';
@@ -635,6 +638,11 @@ class _ChatPageState extends State<ChatPage> {
                   ? _StickerPanel(
                       onPick: (name, glyph) =>
                           _send(type: MsgType.sticker, content: name),
+                      onPickImage: (st) {
+                        st.usedAt = nowMs();
+                        _svc.store.extras.stickers.touch();
+                        _send(type: MsgType.sticker, content: st.name, extra: {'path': st.path});
+                      },
                     )
                   : const SizedBox(key: ValueKey(0)),
             ),
@@ -811,8 +819,9 @@ class _MessageListState extends State<_MessageList> {
 }
 
 class _StickerPanel extends StatefulWidget {
-  const _StickerPanel({required this.onPick});
+  const _StickerPanel({required this.onPick, required this.onPickImage});
   final void Function(String name, String glyph) onPick;
+  final void Function(CustomSticker s) onPickImage;
   @override
   State<_StickerPanel> createState() => _StickerPanelState();
 }
@@ -832,14 +841,16 @@ class _StickerPanelState extends State<_StickerPanel> {
           child: Column(
             children: [
               GlassSegmented<int>(
-                values: const [0, 1],
-                labels: const ['团子', '颜文字'],
+                values: const [0, 1, 2],
+                labels: const ['团子', '颜文字', '我的'],
                 selected: _tab,
                 onChanged: (v) => setState(() => _tab = v),
               ),
               const SizedBox(height: 8),
               Expanded(
-                child: _tab == 0
+                child: _tab == 2
+                    ? _MyStickers(onPick: widget.onPickImage)
+                    : _tab == 0
                     ? GridView.count(
                         crossAxisCount: 5,
                         mainAxisSpacing: 6,
@@ -894,6 +905,70 @@ class _StickerPanelState extends State<_StickerPanel> {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// 「我的」图片表情：网格 + 末尾「＋」从相册添加（复制进应用目录、起个名字，角色也能用这个名字发）。
+class _MyStickers extends StatefulWidget {
+  const _MyStickers({required this.onPick});
+  final void Function(CustomSticker s) onPick;
+  @override
+  State<_MyStickers> createState() => _MyStickersState();
+}
+
+class _MyStickersState extends State<_MyStickers> {
+  @override
+  void initState() {
+    super.initState();
+    context.svc.store.extras.stickers.load();
+  }
+
+  Future<void> _add() async {
+    final x = await ImagePicker().pickImage(source: ImageSource.gallery, maxWidth: 512, maxHeight: 512, imageQuality: 90);
+    if (x == null || !mounted) return;
+    final name = await promptText(context, '给表情起个名字', hint: '如 摸摸头、委屈（角色按名字发）');
+    if (name == null || !mounted) return;
+    final dir = Directory('${(await getApplicationDocumentsDirectory()).path}/stickers');
+    await dir.create(recursive: true);
+    final ext = x.path.toLowerCase().endsWith('.gif') ? '.gif' : x.path.toLowerCase().endsWith('.png') ? '.png' : '.jpg';
+    final dst = '${dir.path}/${newId('st')}$ext';
+    await File(x.path).copy(dst);
+    if (!mounted) return;
+    await context.svc.store.extras.stickers.add(CustomSticker(id: newId('st'), path: dst, name: name.trim().isEmpty ? '表情' : name.trim(), usedAt: nowMs()));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final list = context.svc.store.extras.stickers;
+    return ListenableBuilder(
+      listenable: list,
+      builder: (context, _) {
+        final items = [...list.items]..sort((a, b) => b.usedAt.compareTo(a.usedAt));
+        return GridView.builder(
+          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 4, mainAxisSpacing: 8, crossAxisSpacing: 8),
+          itemCount: items.length + 1,
+          itemBuilder: (context, i) {
+            if (i == items.length) {
+              return Center(child: GlassRoundButton(icon: Icons.add_photo_alternate_outlined, size: 52, tooltip: '添加表情', onTap: _add));
+            }
+            final st = items[i];
+            return Pressable(
+              onTap: () => widget.onPick(st),
+              onLongPress: () async {
+                if (await confirm(context, '删除表情「${st.name}」？', ok: '删除', danger: true) && context.mounted) {
+                  await context.svc.store.extras.stickers.removeWhere((e) => e.id == st.id);
+                }
+              },
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(12),
+                // 缩略图按格子尺寸解码（不按原图）
+                child: Image.file(File(st.path), fit: BoxFit.cover, cacheWidth: 200, errorBuilder: (_, _, _) => const SizedBox()),
+              ),
+            );
+          },
+        );
+      },
     );
   }
 }
