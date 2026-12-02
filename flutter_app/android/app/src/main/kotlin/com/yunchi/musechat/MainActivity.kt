@@ -7,6 +7,9 @@ import android.os.Build
 import android.os.Bundle
 import android.view.Display
 import android.provider.Settings
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
+import java.util.Locale
 import androidx.core.content.FileProvider
 import com.ryanheise.audioservice.AudioServiceActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -71,8 +74,65 @@ class MainActivity : AudioServiceActivity() {
         }
     }
 
+    // 通话页朗读：系统 TextToSpeech（中文）。speak 在读完 / 出错 / 被 stop 时才返回。
+    private var tts: TextToSpeech? = null
+    private var ttsReady = false
+    private val ttsPending = HashMap<String, MethodChannel.Result>()
+
+    private fun ensureTts(then: (Boolean) -> Unit) {
+        if (tts != null) { then(ttsReady); return }
+        tts = TextToSpeech(this) { status ->
+            ttsReady = status == TextToSpeech.SUCCESS
+            if (ttsReady) {
+                tts?.language = Locale.SIMPLIFIED_CHINESE
+                tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                    override fun onStart(id: String?) {}
+                    override fun onDone(id: String?) { finishUtterance(id, true) }
+                    @Deprecated("old api")
+                    override fun onError(id: String?) { finishUtterance(id, false) }
+                    override fun onStop(id: String?, interrupted: Boolean) { finishUtterance(id, false) }
+                })
+            }
+            then(ttsReady)
+        }
+    }
+
+    private fun finishUtterance(id: String?, ok: Boolean) {
+        val r = synchronized(ttsPending) { ttsPending.remove(id ?: "") } ?: return
+        runOnUiThread { r.success(ok) }
+    }
+
+    override fun onDestroy() {
+        tts?.shutdown()
+        tts = null
+        super.onDestroy()
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "musechat/tts").setMethodCallHandler { call, result ->
+            when (call.method) {
+                "speak" -> ensureTts { ok ->
+                    if (!ok) {
+                        result.success(false)
+                    } else {
+                        val id = "u" + System.nanoTime()
+                        synchronized(ttsPending) { ttsPending[id] = result }
+                        tts?.setSpeechRate(((call.argument<Number>("rate") ?: 1.0).toFloat()))
+                        tts?.setPitch(1.05f)
+                        val r = tts?.speak(call.argument<String>("text") ?: "", TextToSpeech.QUEUE_FLUSH, null, id)
+                        if (r != TextToSpeech.SUCCESS) finishUtterance(id, false)
+                    }
+                }
+                "stop" -> {
+                    tts?.stop()
+                    val all = synchronized(ttsPending) { val c = ttsPending.values.toList(); ttsPending.clear(); c }
+                    all.forEach { it.success(false) }
+                    result.success(true)
+                }
+                else -> result.notImplemented()
+            }
+        }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "musechat/files").setMethodCallHandler { call, result ->
             when (call.method) {
                 "saveAs" -> {

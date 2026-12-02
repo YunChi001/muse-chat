@@ -64,7 +64,14 @@ void main() {
       await tester.pump();
       final nav = museNavigatorKey.currentState!;
       nav.push(glassRoute(page.build()));
-      await tester.pumpAndSettle();
+      if (page.settles) {
+        await tester.pumpAndSettle();
+      } else {
+        // 常驻动画：推进 6×100ms 让路由转场走完（<900ms，通话页仍在「正在接通」）。
+        for (var i = 0; i < 6; i++) {
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+      }
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 80)));
       await tester.pump();
       for (final t in page.expectTexts) {

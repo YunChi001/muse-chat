@@ -19,6 +19,7 @@ import 'common.dart';
 import 'media_views.dart';
 import 'message_item.dart';
 import 'profile_pages.dart';
+import 'call_page.dart';
 import 'saved_page.dart';
 import '../data/extras.dart';
 import '../core/actions.dart' show parseWhen;
@@ -504,6 +505,13 @@ class _ChatPageState extends State<ChatPage> {
             ],
           ),
           actions: [
+            if (ch != null && ch.agent == null)
+              GlassRoundButton(
+                icon: Icons.call_outlined,
+                tooltip: '语音通话',
+                size: 44,
+                onTap: () => push(context, CallPage(convId: widget.convId, characterId: ch.id)),
+              ),
             GlassRoundButton(
               icon: Icons.more_horiz_rounded,
               tooltip: '更多',
