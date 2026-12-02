@@ -140,7 +140,7 @@ class Reminder {
 /* ───────────── 日记 / 信件 ───────────── */
 
 class DiaryEntry {
-  DiaryEntry({required this.id, required this.characterId, required this.kind, required this.title, required this.content, required this.createdAt, this.read = false});
+  DiaryEntry({required this.id, required this.characterId, required this.kind, required this.title, required this.content, required this.createdAt, this.mood = '', this.read = false});
   final String id;
   final String characterId;
 
@@ -149,10 +149,13 @@ class DiaryEntry {
   final String title;
   final String content;
   final int createdAt;
+
+  /// 日记末尾「心情：」那一行。
+  final String mood;
   bool read;
 
   Map<String, Object?> toJson() =>
-      {'id': id, 'characterId': characterId, 'kind': kind, 'title': title, 'content': content, 'createdAt': createdAt, 'read': read};
+      {'id': id, 'characterId': characterId, 'kind': kind, 'title': title, 'content': content, 'createdAt': createdAt, 'mood': mood, 'read': read};
   static DiaryEntry fromJson(Map j) => DiaryEntry(
         id: '${j['id']}',
         characterId: '${j['characterId'] ?? ''}',
@@ -160,6 +163,7 @@ class DiaryEntry {
         title: '${j['title'] ?? ''}',
         content: '${j['content'] ?? ''}',
         createdAt: (j['createdAt'] as num?)?.toInt() ?? 0,
+        mood: '${j['mood'] ?? ''}',
         read: j['read'] == true,
       );
 }

@@ -11,6 +11,7 @@ import '../services.dart';
 import 'chat_page.dart';
 import 'common.dart';
 import 'profile_pages.dart';
+import 'moments_page.dart';
 import 'saved_page.dart';
 import 'settings_pages.dart';
 
@@ -614,6 +615,13 @@ class MeView extends StatelessWidget {
                     color: glassFg(context),
                   ),
                   onTap: () => push(context, const MusicPage()),
+                ),
+                const SizedBox(height: 10),
+                GlassTile(
+                  title: '动态',
+                  subtitle: 'TA 的日记、写给你的信、日程提醒',
+                  leading: Icon(Icons.auto_stories_outlined, color: glassFg(context)),
+                  onTap: () => push(context, const MomentsPage()),
                 ),
                 const SizedBox(height: 10),
                 GlassTile(
