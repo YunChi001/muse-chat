@@ -11,6 +11,7 @@ import '../services.dart';
 import 'chat_page.dart';
 import 'common.dart';
 import 'profile_pages.dart';
+import 'saved_page.dart';
 import 'settings_pages.dart';
 
 class HomeShell extends StatefulWidget {
@@ -613,6 +614,13 @@ class MeView extends StatelessWidget {
                     color: glassFg(context),
                   ),
                   onTap: () => push(context, const MusicPage()),
+                ),
+                const SizedBox(height: 10),
+                GlassTile(
+                  title: '收藏',
+                  subtitle: '长按消息收藏的内容',
+                  leading: Icon(Icons.bookmark_border_rounded, color: glassFg(context)),
+                  onTap: () => push(context, const SavedPage()),
                 ),
                 const SizedBox(height: 10),
                 GlassTile(

@@ -79,6 +79,11 @@ class MessageItem extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         if (m.thought != null && m.thought!.text.isNotEmpty) ThoughtBlock(message: m),
+        if (m.extra['forwardedFrom'] is String)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 3, left: 4, right: 4),
+            child: Text('转发自 ${m.extra['forwardedFrom']}', style: glassText(context, size: 11.5, opacity: 0.5)),
+          ),
         if (m.content.isNotEmpty || m.type != MsgType.text || m.status == MsgStatus.error) _Bubble(message: m, maxWidth: maxW, onRetry: onRetry),
         if (m.reactions.isNotEmpty) _Reactions(message: m),
       ],

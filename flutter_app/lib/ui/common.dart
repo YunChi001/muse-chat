@@ -458,6 +458,15 @@ Future<void> showActionSheet(
             style: glassText(ctx, size: 15, weight: FontWeight.w700),
           ),
         ),
+      // 动作多（如转发时列出全部会话）时可滚动，最多占屏高 60%
+      Flexible(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(ctx).height * 0.6),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
       for (final a in actions)
         Padding(
           padding: const EdgeInsets.only(bottom: 8),
@@ -489,6 +498,11 @@ Future<void> showActionSheet(
             ),
           ),
         ),
+              ],
+            ),
+          ),
+        ),
+      ),
     ],
   ),
 );

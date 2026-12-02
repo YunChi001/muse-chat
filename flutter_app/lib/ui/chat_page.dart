@@ -16,6 +16,8 @@ import 'common.dart';
 import 'media_views.dart';
 import 'message_item.dart';
 import 'profile_pages.dart';
+import 'saved_page.dart';
+import '../data/extras.dart';
 
 class ChatPage extends StatefulWidget {
   const ChatPage({super.key, required this.convId, this.embedded = false});
@@ -176,6 +178,11 @@ class _ChatPageState extends State<ChatPage> {
         if (mounted) toast(context, '已复制');
       case 'quote':
         _reply(m);
+      case 'forward':
+        await forwardMessage(context, m);
+      case 'save':
+        final ok = await saveMessage(_svc.store, m, userName: _svc.settings.userName);
+        if (mounted) toast(context, ok ? '已收藏' : '已经收藏过了');
       case 'recall':
         m.recalled = true;
         await _svc.store.updateMessage(m);
@@ -852,7 +859,7 @@ class _MenuRoute extends PopupRoute<String> {
     Animation<double> sa,
   ) {
     final size = MediaQuery.sizeOf(context);
-    const menuH = 250.0;
+    const menuH = 340.0;
     final below = anchor.bottom + menuH < size.height - 40;
     final top = below
         ? anchor.bottom + 6
@@ -860,6 +867,8 @@ class _MenuRoute extends PopupRoute<String> {
     final items = <(String, IconData, String)>[
       ('复制', Icons.copy_rounded, 'copy'),
       ('引用', Icons.format_quote_rounded, 'quote'),
+      ('转发', Icons.forward_rounded, 'forward'),
+      ('收藏', Icons.bookmark_border_rounded, 'save'),
       if (canEdit) ('编辑', Icons.edit_outlined, 'edit'),
       if (canRecall) ('撤回', Icons.undo_rounded, 'recall'),
       if (canRegen) ('重新生成', Icons.autorenew_rounded, 'regen'),
