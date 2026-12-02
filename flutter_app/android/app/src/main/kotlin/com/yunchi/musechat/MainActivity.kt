@@ -15,6 +15,28 @@ import java.io.File
 
 // 继承 AudioServiceActivity：系统媒体会话（通知栏 / 锁屏 / ColorOS 流体云）由 audio_service 托管。
 class MainActivity : AudioServiceActivity() {
+    // 「另存为」：系统文件选择器（ACTION_CREATE_DOCUMENT）选好位置后把临时文件拷过去
+    private var pendingSave: Pair<File, MethodChannel.Result>? = null
+
+    @Deprecated("FlutterActivity 仍走 onActivityResult")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != 7302) return
+        val p = pendingSave ?: return
+        pendingSave = null
+        val uri = data?.data
+        if (resultCode != RESULT_OK || uri == null) {
+            p.second.success(false)
+            return
+        }
+        try {
+            contentResolver.openOutputStream(uri)?.use { out -> p.first.inputStream().use { it.copyTo(out) } }
+            p.second.success(true)
+        } catch (e: Exception) {
+            p.second.error("SAVE", e.message ?: "写入失败", null)
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         requestMaxRefreshRate()
@@ -51,6 +73,32 @@ class MainActivity : AudioServiceActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "musechat/files").setMethodCallHandler { call, result ->
+            when (call.method) {
+                "saveAs" -> {
+                    val path = call.argument<String>("path")
+                    val f = if (path != null) File(path) else null
+                    if (f == null || !f.exists()) {
+                        result.error("NO_FILE", "文件不存在", null)
+                    } else {
+                        pendingSave?.second?.success(false)
+                        pendingSave = Pair(f, result)
+                        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT)
+                            .addCategory(Intent.CATEGORY_OPENABLE)
+                            .setType(call.argument<String>("mime") ?: "application/json")
+                            .putExtra(Intent.EXTRA_TITLE, call.argument<String>("name") ?: f.name)
+                        try {
+                            @Suppress("DEPRECATION")
+                            startActivityForResult(intent, 7302)
+                        } catch (e: Exception) {
+                            pendingSave = null
+                            result.error("SAVE", e.message ?: "无法打开文件选择器", null)
+                        }
+                    }
+                }
+                else -> result.notImplemented()
+            }
+        }
         // 系统通知：提醒 / 定时消息
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "musechat/notify").setMethodCallHandler { call, result ->
             try {

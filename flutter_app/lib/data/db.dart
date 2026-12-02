@@ -98,6 +98,13 @@ class AppDb extends _$AppDb {
 
   Future<void> putMessage(String id, String convId, int createdAt, String json) => into(messages)
       .insertOnConflictUpdate(MessagesCompanion.insert(id: id, convId: convId, createdAt: createdAt, json: json));
+  /// 备份导出：全部消息（按会话、时间排序）。
+  Future<List<String>> allMessageJson() =>
+      (select(messages)..orderBy([(t) => OrderingTerm.asc(t.convId), (t) => OrderingTerm.asc(t.createdAt)]))
+          .map((r) => r.json)
+          .get();
+  Future<List<String>> allMemoryJson() => select(memories).map((r) => r.json).get();
+
   Future<void> deleteMessage(String id) => (delete(messages)..where((t) => t.id.equals(id))).go();
 
   // ── 记忆 ──

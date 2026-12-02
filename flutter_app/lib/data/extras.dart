@@ -54,6 +54,13 @@ class KvList<T> extends ChangeNotifier {
     await _save();
   }
 
+  /// 丢弃缓存，下次 load 从库里重读（导入备份后）。
+  void invalidate() {
+    _loaded = false;
+    _items = [];
+    notifyListeners();
+  }
+
   /// 原地修改后调用。
   Future<void> touch() => _save();
 

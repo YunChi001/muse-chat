@@ -1,7 +1,10 @@
 /// 设置（模型 / 聊天 / 外观）、玻璃工坊（藏在 设置 → 外观 里）、背景选择。
 library;
 
+import 'dart:io';
+
 import 'package:file_selector/file_selector.dart';
+import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
@@ -62,6 +65,22 @@ class SettingsPage extends StatefulWidget {
   const SettingsPage({super.key});
   @override
   State<SettingsPage> createState() => _SettingsPageState();
+}
+
+Future<void> _exportBackup(BuildContext context) async {
+  toast(context, '正在打包…');
+  try {
+    final json = await buildBackupJson(context.svc.store);
+    final dir = await getTemporaryDirectory();
+    final name = backupFileName(DateTime.now());
+    final f = File('${dir.path}/$name');
+    await f.writeAsString(json);
+    const ch = MethodChannel('musechat/files');
+    final ok = await ch.invokeMethod<bool>('saveAs', {'path': f.path, 'name': name, 'mime': 'application/json'});
+    if (context.mounted) toast(context, ok == true ? '已保存 $name' : '已取消');
+  } catch (e) {
+    if (context.mounted) toast(context, '导出失败：$e');
+  }
 }
 
 class _SettingsPageState extends State<SettingsPage> {
@@ -225,8 +244,8 @@ class _SettingsPageState extends State<SettingsPage> {
         ),
         const SectionLabel('数据'),
         GlassTile(
-          title: '导入旧版备份',
-          subtitle: '旧版「设置 → 备份」导出的 .json：角色、聊天、记忆',
+          title: '导入备份',
+          subtitle: '旧版或本版导出的 .json：角色、聊天、记忆（本版另含收藏、日记、朋友圈）',
           onTap: () async {
             final f = await openFile(
               acceptedTypeGroups: const [
@@ -248,6 +267,12 @@ class _SettingsPageState extends State<SettingsPage> {
               if (context.mounted) toast(context, '导入失败：$e');
             }
           },
+        ),
+        const SizedBox(height: 10),
+        GlassTile(
+          title: '导出备份',
+          subtitle: '角色、聊天、记忆、收藏、日记、朋友圈 → .json（图片等媒体不含）',
+          onTap: () => _exportBackup(context),
         ),
         const SectionLabel('关于'),
         GlassTile(
