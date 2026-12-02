@@ -210,7 +210,12 @@ class GlassRoundButtonStatic extends StatelessWidget {
         height: 44,
         grouped: false,
         refract: false,
-        child: Center(child: Icon(icon, color: const Color(0xFFFFFFFF), size: 26)),
+        // 播放三角走具名常量视觉修正（kPlayTriangleShiftFactor），其余图标结构居中。
+        child: Center(
+          child: icon == Icons.play_arrow_rounded
+              ? Transform.translate(offset: const Offset(44 * kPlayTriangleShiftFactor, 0), child: Icon(icon, color: const Color(0xFFFFFFFF), size: 26))
+              : Icon(icon, color: const Color(0xFFFFFFFF), size: 26),
+        ),
       );
 }
 

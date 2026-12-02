@@ -4,6 +4,7 @@ library;
 
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
+import 'package:material_ui/material_ui.dart' show Icons;
 
 import 'glass_controller.dart';
 import 'glass_panel.dart';
@@ -72,6 +73,11 @@ class _PressableState extends State<Pressable> {
 }
 
 /// 独立的圆形玻璃按钮（返回、「···」等，§8.2）。
+/// 播放三角的视觉修正系数（哈克规则唯一允许的视觉修正）：三角形字形的视觉
+/// 重心天然偏左，向右移按钮宽度的约 4% 才与几何中心对齐。写成具名常量，
+/// 只许用在播放三角上；其它图标一律靠结构居中，禁止任何偏移微调。
+const double kPlayTriangleShiftFactor = 0.04;
+
 class GlassRoundButton extends StatelessWidget {
   const GlassRoundButton({super.key, required this.icon, this.onTap, this.size = 42, this.tooltip, this.iconSize});
   final IconData icon;
@@ -82,6 +88,7 @@ class GlassRoundButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final glyph = Icon(icon, size: iconSize ?? size * 0.48, color: glassFg(context));
     return Semantics(
       button: true,
       label: tooltip,
@@ -91,7 +98,12 @@ class GlassRoundButton extends StatelessWidget {
           shape: const GlassShape.circle(),
           width: size,
           height: size,
-          child: Center(child: Icon(icon, size: iconSize ?? size * 0.48, color: glassFg(context))),
+          // 固定方盒 + Center 布局居中（哈克规则二）；播放三角走具名常量例外。
+          child: Center(
+            child: icon == Icons.play_arrow_rounded
+                ? Transform.translate(offset: Offset(size * kPlayTriangleShiftFactor, 0), child: glyph)
+                : glyph,
+          ),
         ),
       ),
     );
