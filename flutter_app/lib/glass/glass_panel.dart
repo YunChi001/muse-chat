@@ -549,36 +549,68 @@ void _strokeDirectional(
 
 /* ───────────────────────── 阴影 ───────────────────────── */
 
+/// 阴影模糊半径 σ（与旧实现 MaskFilter.blur(…, 7) 同值，口径不许改）。
+const double _shadowSigma = 7;
+
+/// 阴影相对卡面的下移（与旧实现同值）。
+const Offset _shadowShift = Offset(0, 2.5);
+
+/// 阴影向卡外延展的边距（与旧实现的 clip 外扩 inflate(40) 同值）：
+/// 纹理覆盖范围＝卡面外扩 40px，之外旧实现本来就被 clip 截断。
+const double _shadowPad = 40;
+
+/// 九宫格纹理中段（可拉伸区）的取样长度（逻辑 px）。
+const double _shadowStretch = 8;
+
+/// 阴影纹理的超采样倍数（逻辑 px → 图像 px），保证高 DPR 真机上不发糊。
+const double _shadowScale = 3;
+
+/// 阴影绘制（进入链审计改法 B）：不再每卡每帧现算 σ7 高斯模糊，改贴
+/// [GlassShadowCache] 预渲染的九宫格纹理——角部是该圆角的真实模糊轮廓，
+/// 中段是可任意拉伸的直边/平坦区，paint 只剩 9 次 drawImageRect。
+/// 视觉口径与旧实现逐项一致：同一圆角轮廓、同一 σ、同一颜色/alpha、
+/// 同一下移、同样的「只画在轮廓外」（clip 差集已烘焙进纹理，
+/// 卡面之下保持透明，不会透过半透明卡面把卡底压暗）。
 class _ShadowPainter extends CustomPainter {
   _ShadowPainter({
     required this.shape,
     required this.params,
     required this.dark,
-  });
+  }) : super(repaint: GlassShadowCache.instance);
   final GlassShape shape;
   final GlassParams params;
   final bool dark;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final rect = Offset.zero & size;
-    final rr = shape.rrect(rect, params);
-    canvas.save();
-    // 只画在轮廓外面（规范 §8.3：一点点淡淡的阴影）
-    canvas.clipPath(
-      Path.combine(
-        PathOperation.difference,
-        Path()..addRect(rect.inflate(40)),
-        Path()..addRRect(rr),
-      ),
+    final radius = GlassShadowCache.quantizeRadius(
+      shape.resolveRadius(size, params),
     );
-    canvas.drawRRect(
-      rr.shift(const Offset(0, 2.5)),
-      Paint()
-        ..color = Color.fromRGBO(20, 12, 40, dark ? 0.28 : 0.10)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 7),
+    final image = GlassShadowCache.instance.imageFor(
+      radius: radius,
+      sigma: _shadowSigma,
+      color: Color.fromRGBO(20, 12, 40, dark ? 0.28 : 0.10),
     );
-    canvas.restore();
+    if (image == null) return; // 该键纹理生成中：完成时缓存通知重绘补上
+    final dst = (Offset.zero & size).inflate(_shadowPad);
+    final border = _shadowPad + radius;
+    final srcBorder = border * _shadowScale;
+    final srcCenter = _shadowStretch * _shadowScale;
+    final paint = Paint()..filterQuality = FilterQuality.low;
+    final dx = [dst.left, dst.left + border, dst.right - border, dst.right];
+    final dy = [dst.top, dst.top + border, dst.bottom - border, dst.bottom];
+    final sx = [0.0, srcBorder, srcBorder + srcCenter, image.width.toDouble()];
+    final sy = [0.0, srcBorder, srcBorder + srcCenter, image.height.toDouble()];
+    for (var i = 0; i < 3; i++) {
+      for (var j = 0; j < 3; j++) {
+        final s = Rect.fromLTRB(sx[i], sy[j], sx[i + 1], sy[j + 1]);
+        final d = Rect.fromLTRB(dx[i], dy[j], dx[i + 1], dy[j + 1]);
+        if (s.width <= 0 || s.height <= 0 || d.width <= 0 || d.height <= 0) {
+          continue;
+        }
+        canvas.drawImageRect(image, s, d, paint);
+      }
+    }
   }
 
   @override
@@ -586,6 +618,111 @@ class _ShadowPainter extends CustomPainter {
       old.shape != shape ||
       old.params.radius != params.radius ||
       old.dark != dark;
+}
+
+/// 阴影纹理缓存：按（圆角, σ, 颜色/alpha）预渲染九宫格阴影纹理，全站共用。
+/// 生成是一次性的小图高斯（ tile 边长 ≈ 2×(40＋圆角)＋8 逻辑 px），
+/// 之后每卡 paint 只是贴图。纹理落地时 notifyListeners，
+/// 挂在 painter 的 repaint 上把等待中的阴影补画出来。
+class GlassShadowCache extends ChangeNotifier {
+  GlassShadowCache._();
+  static final GlassShadowCache instance = GlassShadowCache._();
+
+  static const int _maxEntries = 48;
+  final Map<_ShadowKey, ui.Image?> _entries = {};
+
+  /// 圆角量化到 0.5px 档，避免圆角滑杆拖动时按 0.01px 粒度狂生成纹理；
+  /// ≤0.25px 的轮廓差在 σ7 模糊下不可见（参数来源与实际轮廓绘制不受影响，
+  /// 量化的只是阴影纹理的复用键）。
+  static double quantizeRadius(double radius) => (radius * 2).round() / 2;
+
+  /// 已生成的纹理数（测试用）。
+  int get cachedTextureCount =>
+      _entries.values.whereType<ui.Image>().length;
+
+  /// 取纹理；未生成过则启动生成并返回 null（生成完会通知重绘）。
+  ui.Image? imageFor({
+    required double radius,
+    required double sigma,
+    required Color color,
+  }) {
+    final key = _ShadowKey(quantizeRadius(radius), sigma, color);
+    if (_entries.containsKey(key)) return _entries[key];
+    _entries[key] = null; // 占位：生成中，防重复生成
+    _renderTile(key).then(
+      (image) {
+        if (!_entries.containsKey(key)) {
+          image.dispose(); // 生成期间已被逐出
+          return;
+        }
+        _entries[key] = image;
+        notifyListeners();
+      },
+      onError: (Object _) {
+        _entries.remove(key); // 失败不缓存，下次 paint 再试
+      },
+    );
+    while (_entries.length > _maxEntries) {
+      _entries.remove(_entries.keys.first)?.dispose();
+    }
+    return null;
+  }
+
+  /// 按旧实现的原样几何渲染一张纹理 tile：卡片居中、四周留 [_shadowPad]，
+  /// clip 差集（只留轮廓外）＋下移＋σ 模糊，全部烘焙进图。
+  static Future<ui.Image> _renderTile(_ShadowKey key) async {
+    final r = key.radius;
+    final tile = 2 * (_shadowPad + r) + _shadowStretch;
+    final px = (tile * _shadowScale).ceil();
+    final recorder = ui.PictureRecorder();
+    final canvas = Canvas(recorder);
+    canvas.scale(_shadowScale);
+    final card = Rect.fromLTWH(
+      _shadowPad,
+      _shadowPad,
+      2 * r + _shadowStretch,
+      2 * r + _shadowStretch,
+    );
+    final rr = RRect.fromRectAndRadius(card, Radius.circular(r));
+    canvas.save();
+    canvas.clipPath(
+      Path.combine(
+        PathOperation.difference,
+        Path()..addRect(Rect.fromLTWH(0, 0, tile, tile)),
+        Path()..addRRect(rr),
+      ),
+    );
+    canvas.drawRRect(
+      rr.shift(_shadowShift),
+      Paint()
+        ..color = key.color
+        ..maskFilter = MaskFilter.blur(BlurStyle.normal, key.sigma),
+    );
+    canvas.restore();
+    final picture = recorder.endRecording();
+    try {
+      return await picture.toImage(px, px);
+    } finally {
+      picture.dispose();
+    }
+  }
+}
+
+class _ShadowKey {
+  const _ShadowKey(this.radius, this.sigma, this.color);
+  final double radius;
+  final double sigma;
+  final Color color;
+
+  @override
+  bool operator ==(Object other) =>
+      other is _ShadowKey &&
+      other.radius == radius &&
+      other.sigma == sigma &&
+      other.color == color;
+
+  @override
+  int get hashCode => Object.hash(radius, sigma, color);
 }
 
 /// 测试辅助：用给定 LightField 直接得到某个全局矩形的光照。

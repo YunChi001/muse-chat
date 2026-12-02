@@ -42,7 +42,10 @@ Route<T> glassRoute<T>(Widget page) => PageRouteBuilder<T>(
   opaque: true,
   transitionDuration: const Duration(milliseconds: 280),
   reverseTransitionDuration: const Duration(milliseconds: 220),
-  pageBuilder: (_, __, ___) => page,
+  // 内容外包一层 RepaintBoundary（进入链审计改法 A）：页面内容光栅成一张
+  // 可复用图层，推入转场期间只剩图层位移、不触发内容子树逐帧重绘；
+  // 边光按布局位置绘制、转场 280ms 内冻结，与静止态一致，视觉无感。
+  pageBuilder: (context, a, sa) => RepaintBoundary(child: page),
   transitionsBuilder: (context, a, sa, child) {
     final curve = CurvedAnimation(
       parent: a,
