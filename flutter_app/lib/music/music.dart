@@ -13,16 +13,24 @@ import 'package:path_provider/path_provider.dart';
 import '../data/db.dart';
 
 class Track {
-  Track({required this.id, required this.title, required this.artist, required this.path, this.liked = false});
+  Track({required this.id, required this.title, required this.artist, required this.path, this.liked = false, this.lrcPath});
   final String id;
   final String title;
   final String artist;
   final String path;
   bool liked;
 
-  Map<String, Object?> toJson() => {'id': id, 'title': title, 'artist': artist, 'path': path, 'liked': liked};
-  static Track fromJson(Map j) =>
-      Track(id: '${j['id']}', title: '${j['title']}', artist: '${j['artist'] ?? ''}', path: '${j['path']}', liked: j['liked'] == true);
+  /// 本机 .lrc 歌词文件（可选）。
+  String? lrcPath;
+
+  Map<String, Object?> toJson() => {'id': id, 'title': title, 'artist': artist, 'path': path, 'liked': liked, 'lrc': lrcPath};
+  static Track fromJson(Map j) => Track(
+      id: '${j['id']}',
+      title: '${j['title']}',
+      artist: '${j['artist'] ?? ''}',
+      path: '${j['path']}',
+      liked: j['liked'] == true,
+      lrcPath: j['lrc'] as String?);
 
   MediaItem toMediaItem() => MediaItem(id: id, title: title, artist: artist.isEmpty ? '星瞳 Muse' : artist, album: '一起听歌');
 }
@@ -132,7 +140,7 @@ class MusicService extends ChangeNotifier {
   Future<void> _save() => db.setKv('tracks', jsonEncode([for (final t in tracks) t.toJson()]));
 
   /// 导入本地音频（复制进 App 私有目录）。
-  Future<void> importFile(String srcPath, String name) async {
+  Future<Track> importFile(String srcPath, String name) async {
     final dir = Directory('${(await getApplicationDocumentsDirectory()).path}/music');
     await dir.create(recursive: true);
     final id = DateTime.now().microsecondsSinceEpoch.toRadixString(36);
@@ -146,7 +154,20 @@ class MusicService extends ChangeNotifier {
       artist = base.substring(dash + 3).trim();
       base = base.substring(0, dash).trim();
     }
-    tracks.add(Track(id: id, title: base, artist: artist, path: dst));
+    final t = Track(id: id, title: base, artist: artist, path: dst);
+    tracks.add(t);
+    await _save();
+    notifyListeners();
+    return t;
+  }
+
+  /// 给某首歌挂上歌词（复制进应用目录）。
+  Future<void> attachLyrics(Track t, String srcPath) async {
+    final dir = Directory('${(await getApplicationDocumentsDirectory()).path}/music');
+    await dir.create(recursive: true);
+    final dst = '${dir.path}/${t.id}.lrc';
+    await File(srcPath).copy(dst);
+    t.lrcPath = dst;
     await _save();
     notifyListeners();
   }

@@ -2,6 +2,9 @@
 library;
 
 
+import 'dart:async';
+import 'dart:io';
+
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
@@ -12,6 +15,8 @@ import '../data/chat_store.dart';
 import '../data/models.dart';
 import '../glass/glass.dart';
 import '../services.dart';
+import '../music/lrc.dart';
+import '../music/music.dart';
 import 'avatar_crop.dart';
 import 'chat_page.dart';
 import 'common.dart';
@@ -554,12 +559,19 @@ class MusicPage extends StatelessWidget {
                     XTypeGroup(
                       label: '音频',
                       mimeTypes: ['audio/*'],
-                      extensions: ['mp3', 'm4a', 'aac', 'flac', 'wav', 'ogg'],
+                      extensions: ['mp3', 'm4a', 'aac', 'flac', 'wav', 'ogg', 'lrc'],
                     ),
                   ],
                 );
-                for (final f in r) {
-                  await m.importFile(f.path, f.name);
+                // 同名 .lrc 一起选上就自动挂歌词（「歌名 - 歌手.mp3」+「歌名 - 歌手.lrc」）
+                String base(String n) => n.contains('.') ? n.substring(0, n.lastIndexOf('.')) : n;
+                final byBase = <String, Track>{};
+                for (final f in r.where((f) => !f.name.toLowerCase().endsWith('.lrc'))) {
+                  byBase[base(f.name)] = await m.importFile(f.path, f.name);
+                }
+                for (final f in r.where((f) => f.name.toLowerCase().endsWith('.lrc'))) {
+                  final t = byBase[base(f.name)] ?? (m.current != null && byBase.isEmpty ? m.current : null);
+                  if (t != null) await m.attachLyrics(t, f.path);
                 }
               },
             ),
@@ -606,6 +618,7 @@ class MusicPage extends StatelessWidget {
                       cur.artist,
                       style: glassText(context, size: 14, opacity: 0.65),
                     ),
+                  if (cur != null) LyricsView(key: ValueKey(cur.id + (cur.lrcPath ?? '')), music: m, track: cur),
                   const SizedBox(height: 10),
                   StreamBuilder<Duration>(
                     stream: m.player.positionStream,
@@ -697,6 +710,88 @@ class MusicPage extends StatelessWidget {
           ],
         );
       },
+    );
+  }
+}
+
+
+/// 当前歌曲的滚动歌词：上一行 / 当前行（高亮）/ 下一行。只在行号变化时重建；
+/// 没有歌词时给一个「加载歌词」入口（选 .lrc）。
+class LyricsView extends StatefulWidget {
+  const LyricsView({super.key, required this.music, required this.track});
+  final MusicService music;
+  final Track track;
+  @override
+  State<LyricsView> createState() => _LyricsViewState();
+}
+
+class _LyricsViewState extends State<LyricsView> {
+  List<LrcLine> _lines = const [];
+  int _idx = -1;
+  StreamSubscription<Duration>? _sub;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final p = widget.track.lrcPath;
+    if (p == null) return;
+    try {
+      final lines = parseLrc(await File(p).readAsString());
+      if (!mounted) return;
+      setState(() => _lines = lines);
+      _sub = widget.music.player.positionStream.listen((pos) {
+        final i = currentLineIndex(_lines, pos.inMilliseconds / 1000);
+        if (i != _idx && mounted) setState(() => _idx = i);
+      });
+    } catch (_) {}
+  }
+
+  @override
+  void dispose() {
+    _sub?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_lines.isEmpty) {
+      return Padding(
+        padding: const EdgeInsets.only(top: 8),
+        child: GlassPillButton(
+          label: '加载歌词（.lrc）',
+          icon: Icons.lyrics_outlined,
+          onTap: () async {
+            final f = await openFile(acceptedTypeGroups: const [XTypeGroup(label: '歌词', extensions: ['lrc'], mimeTypes: ['text/plain', 'application/octet-stream'])]);
+            if (f != null) await widget.music.attachLyrics(widget.track, f.path);
+          },
+        ),
+      );
+    }
+    String at(int i) => i >= 0 && i < _lines.length ? _lines[i].text : '';
+    return Padding(
+      padding: const EdgeInsets.only(top: 10),
+      child: Column(
+        children: [
+          Text(at(_idx - 1), maxLines: 1, overflow: TextOverflow.ellipsis, style: glassText(context, size: 13, opacity: 0.45)),
+          const SizedBox(height: 4),
+          AnimatedSwitcher(
+            duration: const Duration(milliseconds: 220),
+            child: Text(
+              _idx < 0 ? '♪' : at(_idx),
+              key: ValueKey(_idx),
+              textAlign: TextAlign.center,
+              maxLines: 2,
+              style: glassText(context, size: 16, weight: FontWeight.w700).copyWith(color: kAccent),
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(at(_idx + 1), maxLines: 1, overflow: TextOverflow.ellipsis, style: glassText(context, size: 13, opacity: 0.45)),
+        ],
+      ),
     );
   }
 }
