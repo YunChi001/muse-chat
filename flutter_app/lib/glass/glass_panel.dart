@@ -457,8 +457,10 @@ class _FlowGlassLayer extends SingleChildRenderObjectWidget {
 
 /// 流动卡的玻璃层：不带任何 BackdropFilter。
 /// 绘制顺序：从控制器缓存的整屏磨砂纹理按本卡全局矩形裁切取样 → 底色 → 子树（边光＋内容）。
-/// 滚动时订阅 motion 逐帧重绘——只是一次小矩形纹理取样（drawImageRect），
-/// 目的是让取样窗口始终与屏幕对齐（磨砂是屏幕空间的函数，不是卡片空间的）。
+/// 滚动时订阅 motion 重绘——只是一次小矩形纹理取样（drawImageRect），
+/// 目的是让取样窗口始终与屏幕对齐（磨砂是屏幕空间的函数，不是卡片空间的）；
+/// 但全局位移不足 1 个纹理像素时取样结果与上次绘制无差别，跳过重绘
+/// （图层由合成器平移呈现，误差 <1 texel 不可见）——第三轮根因报告问题 1 的 1b。
 class RenderFlowGlass extends RenderProxyBox {
   RenderFlowGlass({
     required GlassController controller,
@@ -500,14 +502,42 @@ class RenderFlowGlass extends RenderProxyBox {
     markNeedsPaint();
   }
 
+  /// 上次绘制实际用过的取样源矩形（纹理像素，已取整）与当时的磨砂纹理。
+  Rect? _lastSrc;
+  ui.Image? _lastFrost;
+
   void _listen() {
-    _controller.motion.addListener(markNeedsPaint);
+    _controller.motion.addListener(_onMotion);
     _controller.look.addListener(markNeedsPaint);
   }
 
   void _unlisten() {
-    _controller.motion.removeListener(markNeedsPaint);
+    _controller.motion.removeListener(_onMotion);
     _controller.look.removeListener(markNeedsPaint);
+  }
+
+  /// 量化后的取样源矩形：全局矩形 × frostScale 后逐边取整到纹理像素。
+  /// 纹理未就绪 / 尺寸为空 / 缩放异常时返回 null（不许跳过重绘）。
+  Rect? _quantizedSrc() {
+    final frost = _controller.frostImage;
+    if (frost == null || size.isEmpty) return null;
+    final scale = _controller.frostScale;
+    if (scale <= 0) return null;
+    final global = MatrixUtils.transformRect(getTransformTo(null), Offset.zero & size);
+    return Rect.fromLTRB(
+      (global.left * scale).roundToDouble(),
+      (global.top * scale).roundToDouble(),
+      (global.right * scale).roundToDouble(),
+      (global.bottom * scale).roundToDouble(),
+    );
+  }
+
+  /// 滚动信号：量化后的取样窗与上次绘制一致（位移 <1 texel）且磨砂纹理未换时，
+  /// 呈现结果无差别，跳过重绘。
+  void _onMotion() {
+    final q = _quantizedSrc();
+    if (q != null && q == _lastSrc && identical(_lastFrost, _controller.frostImage)) return;
+    markNeedsPaint();
   }
 
   @override
@@ -538,21 +568,19 @@ class RenderFlowGlass extends RenderProxyBox {
     if (child != null) context.paintChild(child!, offset);
   }
 
-  /// 从共享磨砂纹理取本卡对应的那块。卡片部分移出屏幕时 src/dst 按比例裁剪，
-  /// 绝不采到纹理外。
+  /// 从共享磨砂纹理取本卡对应的那块。取样窗先取整到纹理像素：亚像素滚动时
+  /// 窗口不再每帧挪 1/3 像素把整卡重采样一遍（根因报告问题 1 第 4 点）。
+  /// 卡片部分移出屏幕时 src/dst 按比例裁剪，绝不采到纹理外。
   void _paintFrost(Canvas canvas, Rect rect) {
     final frost = _controller.frostImage;
     final vp = _controller.viewport;
     if (frost == null || vp.isEmpty || size.isEmpty) return;
     final scale = _controller.frostScale;
     if (scale <= 0) return;
-    final global = MatrixUtils.transformRect(getTransformTo(null), Offset.zero & size);
-    final src = Rect.fromLTWH(
-      global.left * scale,
-      global.top * scale,
-      size.width * scale,
-      size.height * scale,
-    );
+    final src = _quantizedSrc();
+    if (src == null) return;
+    _lastSrc = src;
+    _lastFrost = frost;
     final bounds = Offset.zero & Size(frost.width.toDouble(), frost.height.toDouble());
     final clipped = src.intersect(bounds);
     if (clipped.isEmpty) return;
@@ -620,14 +648,34 @@ class RenderRim extends RenderBox {
     markNeedsPaint();
   }
 
+  /// 上次绘制时的全局矩形（量化到纹理像素网格，1b 的跳过判据）。
+  Rect? _lastGlobalQ;
+
   void _listen() {
-    _controller.motion.addListener(markNeedsPaint);
+    _controller.motion.addListener(_onMotion);
     _controller.look.addListener(markNeedsPaint);
   }
 
   void _unlisten() {
-    _controller.motion.removeListener(markNeedsPaint);
+    _controller.motion.removeListener(_onMotion);
     _controller.look.removeListener(markNeedsPaint);
+  }
+
+  /// 全局矩形量化到纹理像素网格（逻辑坐标）。尺寸为空 / 缩放异常时返回 null。
+  Rect? _quantizedGlobal() {
+    if (size.isEmpty) return null;
+    final scale = _controller.frostScale;
+    if (scale <= 0) return null;
+    final g = MatrixUtils.transformRect(getTransformTo(null), Offset.zero & size);
+    double q(double v) => (v * scale).roundToDouble() / scale;
+    return Rect.fromLTRB(q(g.left), q(g.top), q(g.right), q(g.bottom));
+  }
+
+  /// 滚动信号：全局位移 <1 texel 时光照与上次绘制无差别，跳过重绘（1b）。
+  void _onMotion() {
+    final q = _quantizedGlobal();
+    if (q != null && q == _lastGlobalQ) return;
+    markNeedsPaint();
   }
 
   @override
@@ -654,6 +702,7 @@ class RenderRim extends RenderBox {
   @override
   void paint(PaintingContext context, Offset offset) {
     if (size.isEmpty) return;
+    _lastGlobalQ = _quantizedGlobal();
     final lighting = computeLighting();
     debugLastLighting = lighting;
     if (lighting.k <= 0.001) return;

@@ -11,20 +11,25 @@ import 'background.dart';
 import 'glass_params.dart';
 import 'light_field.dart';
 
-/// 每帧最多触发一次的信号（rAF 节流）。边光层监听它来 markNeedsPaint，
+/// 每帧最多触发一次的信号（帧内节流）。边光层监听它来 markNeedsPaint，
 /// 不触发 build / layout。
 class FrameSignal extends ChangeNotifier {
-  bool _scheduled = false;
+  bool _notifiedThisFrame = false;
 
-  /// 请求在下一帧通知监听者（同一帧内多次调用只通知一次）。
+  /// 同步通知监听者（同一帧内多次调用只通知一次，节流标志在帧末复位）。
+  /// 必须同帧：滚动位移在本帧生效，监听者的 markNeedsPaint 要赶上本帧 paint，
+  /// 否则磨砂取样窗与边光永远按上一帧的位置绘制，停稳后还要再补一发「对齐重绘」
+  /// （第三轮根因报告问题 1）。通知发生在滚动通知回调里（paint 之前），
+  /// 此时 markNeedsPaint 合法。
   void ping() {
-    if (_scheduled) return;
-    _scheduled = true;
-    SchedulerBinding.instance.scheduleFrameCallback((_) {
-      _scheduled = false;
-      notifyListeners();
+    if (_notifiedThisFrame) return;
+    _notifiedThisFrame = true;
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      _notifiedThisFrame = false;
     });
+    // 确保有一帧会跑：既让监听者的重绘落地，也保证上面的复位回调必被执行。
     SchedulerBinding.instance.scheduleFrame();
+    notifyListeners();
   }
 
   /// 立即通知（测试 / 参数变化）。

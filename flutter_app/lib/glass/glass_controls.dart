@@ -19,11 +19,17 @@ Color glassFg(BuildContext context, {double opacity = 1}) {
 
 /// 按下缩放反馈（transform）。
 class Pressable extends StatefulWidget {
-  const Pressable({super.key, required this.child, this.onTap, this.onLongPress, this.scale = 0.94});
+  const Pressable(
+      {super.key, required this.child, this.onTap, this.onLongPress, this.scale = 0.94, this.dimWhenDisabled = true});
   final Widget child;
   final VoidCallback? onTap;
   final VoidCallback? onLongPress;
   final double scale;
+
+  /// 不可点时是否把整棵子树压暗到 0.45。默认 true（真正的禁用钮类控件靠它表达禁用态）；
+  /// 只是「整行不可点、行内另有控件」的容器行（如带开关的设置行）应传 false——
+  /// 压暗会连行内文字与开关一起压没（第三轮根因报告问题 2）。
+  final bool dimWhenDisabled;
 
   @override
   State<Pressable> createState() => _PressableState();
@@ -56,7 +62,7 @@ class _PressableState extends State<Pressable> {
         duration: const Duration(milliseconds: 120),
         curve: Curves.easeOut,
         child: AnimatedOpacity(
-          opacity: enabled ? 1 : 0.45,
+          opacity: enabled || !widget.dimWhenDisabled ? 1 : 0.45,
           duration: const Duration(milliseconds: 150),
           child: widget.child,
         ),

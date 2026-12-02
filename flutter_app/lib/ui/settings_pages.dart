@@ -27,11 +27,14 @@ class _Scaffold extends StatelessWidget {
         child: Stack(children: [
           Positioned.fill(
             child: GlassScrollSignal(
-              child: ListView(
+              // builder 化：进入页首帧只构建可见区的行，不再一次建齐全部面板
+              // （第三轮根因报告问题 3 的 3a：削转场进入页首帧全量构建成本）。
+              child: ListView.builder(
                 keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
                 padding: EdgeInsets.fromLTRB(14, GlassTopBar.heightOf(context) + 4, 14,
                     MediaQuery.paddingOf(context).bottom + 24 + MediaQuery.viewInsetsOf(context).bottom),
-                children: children,
+                itemCount: children.length,
+                itemBuilder: (context, i) => children[i],
               ),
             ),
           ),

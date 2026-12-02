@@ -33,19 +33,20 @@ class GlassPage extends StatelessWidget {
   }
 }
 
-/// 自定义转场：只动 transform / opacity。
+/// 自定义转场：全幅空间置换——新页整页推入覆盖旧页，只动 transform。
+/// 不许再加整页 Fade：两页都是半透明玻璃场景，淡入必然让两套文字在转场全程
+/// 同时可读（第三轮根因报告问题 3）；路由本身不透明（opaque），推入过程中
+/// 旧页只在未被覆盖的窄条里出现，读作纵深不读作重影。
 Route<T> glassRoute<T>(Widget page) => PageRouteBuilder<T>(
+      opaque: true,
       transitionDuration: const Duration(milliseconds: 280),
       reverseTransitionDuration: const Duration(milliseconds: 220),
       pageBuilder: (_, __, ___) => page,
       transitionsBuilder: (context, a, sa, child) {
         final curve = CurvedAnimation(parent: a, curve: Curves.easeOutCubic, reverseCurve: Curves.easeInCubic);
-        return FadeTransition(
-          opacity: Tween(begin: 0.0, end: 1.0).animate(CurvedAnimation(parent: a, curve: const Interval(0, 0.6))),
-          child: SlideTransition(
-            position: Tween(begin: const Offset(0.18, 0), end: Offset.zero).animate(curve),
-            child: child,
-          ),
+        return SlideTransition(
+          position: Tween(begin: const Offset(1, 0), end: Offset.zero).animate(curve),
+          child: child,
         );
       },
     );
@@ -222,6 +223,8 @@ class GlassTile extends StatelessWidget {
       scale: 0.98,
       onTap: onTap,
       onLongPress: onLongPress,
+      // 行本身不可点不等于禁用：行内可能有开关等独立控件，不许整行压暗（根因报告问题 2）。
+      dimWhenDisabled: false,
       child: GlassPanel(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
         child: Row(children: [
