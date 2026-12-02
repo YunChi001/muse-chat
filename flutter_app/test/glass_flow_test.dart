@@ -1,8 +1,9 @@
-// 结构重构（第二轮）回归测试：
-// - flow 模式（默认）的 GlassPanel 图层树里不许出现 BackdropFilterLayer；
-// - overlay 模式保留原 BackdropFilter 结构；
-// - 共享磨砂纹理在背景/视口就绪后生成，且 flow 卡取样后仍无 BackdropFilterLayer。
-// 注意：测试环境无 Impeller、折射自动关，overlay 只会产生分组 blur 那一层——足够区分两种模式。
+// UI 底层重构（2026-12-02）结构回归测试：
+// - flow 模式（默认）的 GlassPanel 是普通 Widget：树里不许出现 BackdropFilter；
+// - overlay 模式（悬浮件白名单）保留框架 BackdropFilter（图层树有 BackdropFilterLayer）；
+// - 共享磨砂纹理在背景/视口就绪后由控制器生成一次（页面背景层整屏共用）；
+// - 边光是轻量 CustomPainter（RimPainter），不是自定义 RenderObject。
+// 注意：测试环境无 Impeller、折射自动关；这里只验结构，视觉/流畅度以真机录屏为准。
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -27,7 +28,7 @@ String _layerTree(WidgetTester tester, GlobalKey key) {
 }
 
 void main() {
-  testWidgets('flow panel (default) has no BackdropFilterLayer', (tester) async {
+  testWidgets('flow panel (default) is a plain widget: no BackdropFilter anywhere', (tester) async {
     tester.view.physicalSize = const Size(400, 800);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -40,15 +41,15 @@ void main() {
       key,
     ));
     await tester.pump();
-    expect(
-      find.byElementPredicate((e) => e.renderObject is RenderFlowGlass),
-      findsWidgets,
-    );
+    expect(find.byType(BackdropFilter), findsNothing);
     final tree = _layerTree(tester, key);
     expect(tree.contains('BackdropFilterLayer'), isFalse, reason: tree);
+    // 边光来自 CustomPainter，不是自定义渲染对象
+    final painters = tester.widgetList<CustomPaint>(find.byType(CustomPaint)).map((w) => w.painter);
+    expect(painters.whereType<RimPainter>(), isNotEmpty);
   });
 
-  testWidgets('overlay panel keeps BackdropFilterLayer', (tester) async {
+  testWidgets('overlay panel keeps framework BackdropFilter', (tester) async {
     tester.view.physicalSize = const Size(400, 800);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -57,16 +58,11 @@ void main() {
     final key = GlobalKey();
     await tester.pumpWidget(_host(
       c,
-      const Center(
-        child: GlassPanel(mode: GlassMode.overlay, width: 300, height: 120, child: SizedBox.expand()),
-      ),
+      const Center(child: GlassPanel(mode: GlassMode.overlay, width: 300, height: 120, child: SizedBox.expand())),
       key,
     ));
     await tester.pump();
-    expect(
-      find.byElementPredicate((e) => e.renderObject is RenderGlass),
-      findsWidgets,
-    );
+    expect(find.byType(BackdropFilter), findsWidgets);
     final tree = _layerTree(tester, key);
     expect(tree.contains('BackdropFilterLayer'), isTrue, reason: tree);
   });
@@ -80,20 +76,17 @@ void main() {
     final key = GlobalKey();
     await tester.pumpWidget(_host(
       c,
-      const Center(
-        child: GlassModeScope(
-          mode: GlassMode.overlay,
-          child: GlassPanel(width: 300, height: 120, child: SizedBox.expand()),
-        ),
+      const GlassModeScope(
+        mode: GlassMode.overlay,
+        child: Center(child: GlassPanel(width: 300, height: 120, child: SizedBox.expand())),
       ),
       key,
     ));
     await tester.pump();
-    final tree = _layerTree(tester, key);
-    expect(tree.contains('BackdropFilterLayer'), isTrue, reason: tree);
+    expect(find.byType(BackdropFilter), findsWidgets);
   });
 
-  testWidgets('shared frost texture is generated; flow card samples it filter-free', (tester) async {
+  testWidgets('shared frost texture is generated once by the controller', (tester) async {
     tester.view.physicalSize = const Size(400, 800);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -102,19 +95,10 @@ void main() {
     await tester.runAsync(() async {
       await c.setBackground(_bg);
     });
-    final key = GlobalKey();
-    await tester.pumpWidget(_host(
-      c,
-      const Center(child: GlassPanel(width: 300, height: 120, child: SizedBox.expand())),
-      key,
-    ));
     c.setViewport(const Size(400, 800));
-    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
-    await tester.pump();
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 150)));
     expect(c.frostImage, isNotNull);
     expect(c.frostImage!.width, 400);
     expect(c.frostImage!.height, 800);
-    final tree = _layerTree(tester, key);
-    expect(tree.contains('BackdropFilterLayer'), isFalse, reason: tree);
   });
 }

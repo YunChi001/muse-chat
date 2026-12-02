@@ -1,7 +1,6 @@
-// 第三轮修复的结构回归测试：
-// - 2a：Pressable 的 dimWhenDisabled 开关——默认（true）不可点时仍压暗 0.45；
+// 2a 回归测试（第三轮的 1a/1b 信号层修法已随 UI 底层重构整套删除，本文件只留 2a）：
+// - Pressable 的 dimWhenDisabled 开关——默认（true）不可点时仍压暗 0.45；
 //   传 false 时不可点也不压暗；GlassTile 接线后无 onTap 的行不被压暗。
-// - 1a：FrameSignal.ping 同帧同步通知、同帧节流、下一帧可再通知。
 // 注意：测试环境无 Impeller，这里只验结构/语义，视觉与流畅度以真机录屏为准。
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -55,22 +54,6 @@ void main() {
         find.descendant(of: find.byType(GlassTile), matching: find.byType(AnimatedOpacity)),
       );
       expect(ao.opacity, 1.0);
-    });
-  });
-
-  group('1a FrameSignal same-frame ping', () {
-    testWidgets('ping notifies synchronously, throttled within the frame', (tester) async {
-      final s = FrameSignal();
-      addTearDown(s.dispose);
-      var n = 0;
-      s.addListener(() => n++);
-      s.ping();
-      expect(n, 1, reason: '同帧同步通知，不等下一帧开头');
-      s.ping();
-      expect(n, 1, reason: '同一帧内第二次 ping 被节流');
-      await tester.pump(); // 帧末 post-frame 回调复位节流标志
-      s.ping();
-      expect(n, 2, reason: '下一帧可再次通知');
     });
   });
 }

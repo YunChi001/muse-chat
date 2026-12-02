@@ -94,7 +94,12 @@ class _ChatPageState extends State<ChatPage> {
 
   Conversation? get _conv => _svc.store.conv(widget.convId);
 
-  Future<void> _send({MsgType type = MsgType.text, String? content, List<Attachment> attachments = const [], Map<String, Object?> extra = const {}}) async {
+  Future<void> _send({
+    MsgType type = MsgType.text,
+    String? content,
+    List<Attachment> attachments = const [],
+    Map<String, Object?> extra = const {},
+  }) async {
     final text = content ?? _text.text.trim();
     if (type == MsgType.text && text.isEmpty) return;
     final q = _quote.value;
@@ -120,12 +125,20 @@ class _ChatPageState extends State<ChatPage> {
 
   void _jumpToBottom() {
     if (_scroll.hasClients && _scroll.offset > 0) {
-      _scroll.animateTo(0, duration: const Duration(milliseconds: 260), curve: Curves.easeOutCubic);
+      _scroll.animateTo(
+        0,
+        duration: const Duration(milliseconds: 260),
+        curve: Curves.easeOutCubic,
+      );
     }
   }
 
   void _reply(Message m) {
-    _quote.value = Quote(id: m.id, text: m.content.isEmpty ? previewOf(m) : m.content, name: _svc.store.nameOf(m.senderId, _svc.settings.userName));
+    _quote.value = Quote(
+      id: m.id,
+      text: m.content.isEmpty ? previewOf(m) : m.content,
+      name: _svc.store.nameOf(m.senderId, _svc.settings.userName),
+    );
     _focus.requestFocus();
   }
 
@@ -137,14 +150,16 @@ class _ChatPageState extends State<ChatPage> {
   Future<void> _menu(Message m, Rect rect) async {
     final s = _state;
     if (s == null) return;
-    final res = await Navigator.of(context).push<String>(_MenuRoute(
-      glass: GlassScope.read(context),
-      anchor: rect,
-      me: m.isMe,
-      canRecall: m.isMe && nowMs() - m.createdAt < 2 * 60 * 1000,
-      canEdit: m.isMe && m.type == MsgType.text,
-      canRegen: !m.isMe && s.messages.lastOrNull?.turnId == m.turnId,
-    ));
+    final res = await Navigator.of(context).push<String>(
+      _MenuRoute(
+        glass: GlassScope.read(context),
+        anchor: rect,
+        me: m.isMe,
+        canRecall: m.isMe && nowMs() - m.createdAt < 2 * 60 * 1000,
+        canEdit: m.isMe && m.type == MsgType.text,
+        canRegen: !m.isMe && s.messages.lastOrNull?.turnId == m.turnId,
+      ),
+    );
     if (res == null || !mounted) return;
     if (res.startsWith('react:')) {
       final e = res.substring(6);
@@ -165,7 +180,12 @@ class _ChatPageState extends State<ChatPage> {
         m.recalled = true;
         await _svc.store.updateMessage(m);
       case 'edit':
-        final t = await promptText(context, '编辑消息', initial: m.content, maxLines: 5);
+        final t = await promptText(
+          context,
+          '编辑消息',
+          initial: m.content,
+          maxLines: 5,
+        );
         if (t != null && t.trim().isNotEmpty) {
           m.content = t.trim();
           m.editedAt = nowMs();
@@ -175,7 +195,9 @@ class _ChatPageState extends State<ChatPage> {
         await _svc.store.removeMessage(m);
       case 'regen':
         final turn = m.turnId;
-        for (final x in [...s.messages.where((x) => x.turnId == turn && x.turnId != null)]) {
+        for (final x in [
+          ...s.messages.where((x) => x.turnId == turn && x.turnId != null),
+        ]) {
           await _svc.store.removeMessage(x);
         }
         _svc.engine.onUserMessage(widget.convId);
@@ -185,81 +207,116 @@ class _ChatPageState extends State<ChatPage> {
   Future<void> _more() async {
     final c = _conv;
     if (c == null) return;
-    final agent = c.memberIds.map((id) => _svc.store.characters[id]).whereType<Character>().where((x) => x.agent != null).firstOrNull;
-    await showActionSheet(context, title: c.title, actions: [
-      if (!c.isGroup)
-        SheetAction('查看资料', Icons.person_outline_rounded, () {
-          final ch = _svc.store.characters[c.memberIds.first];
-          if (ch != null) push(context, CharacterPage(characterId: ch.id));
+    final agent = c.memberIds
+        .map((id) => _svc.store.characters[id])
+        .whereType<Character>()
+        .where((x) => x.agent != null)
+        .firstOrNull;
+    await showActionSheet(
+      context,
+      title: c.title,
+      actions: [
+        if (!c.isGroup)
+          SheetAction('查看资料', Icons.person_outline_rounded, () {
+            final ch = _svc.store.characters[c.memberIds.first];
+            if (ch != null) push(context, CharacterPage(characterId: ch.id));
+          }),
+        if (agent?.agent?.kind == 'manual') ...[
+          SheetAction('复制提示词（给 Agent）', Icons.copy_rounded, () async {
+            await Clipboard.setData(
+              ClipboardData(
+                text: _svc.agents.bridgePrompt(widget.convId, agent!),
+              ),
+            );
+            if (mounted) toast(context, '已复制，粘贴给你的 Agent');
+          }),
+          SheetAction('粘贴 Agent 的回复', Icons.content_paste_rounded, () async {
+            final d = await Clipboard.getData('text/plain');
+            final t = d?.text?.trim() ?? '';
+            if (t.isEmpty) {
+              if (mounted) toast(context, '剪贴板是空的');
+              return;
+            }
+            await _svc.agents.deliverReply(widget.convId, agent!, t);
+          }),
+        ],
+        if (agent?.agent?.kind == 'relay')
+          SheetAction('复制邀请提示词', Icons.link_rounded, () async {
+            await Clipboard.setData(
+              ClipboardData(text: _svc.agents.invitePromptFor(agent!)),
+            );
+            if (mounted) toast(context, '已复制邀请提示词');
+          }),
+        SheetAction(c.pinned ? '取消置顶' : '置顶聊天', Icons.push_pin_outlined, () {
+          c.pinned = !c.pinned;
+          _svc.store.upsertConversation(c);
         }),
-      if (agent?.agent?.kind == 'manual') ...[
-        SheetAction('复制提示词（给 Agent）', Icons.copy_rounded, () async {
-          await Clipboard.setData(ClipboardData(text: _svc.agents.bridgePrompt(widget.convId, agent!)));
-          if (mounted) toast(context, '已复制，粘贴给你的 Agent');
-        }),
-        SheetAction('粘贴 Agent 的回复', Icons.content_paste_rounded, () async {
-          final d = await Clipboard.getData('text/plain');
-          final t = d?.text?.trim() ?? '';
-          if (t.isEmpty) {
-            if (mounted) toast(context, '剪贴板是空的');
+        SheetAction(
+          c.muted ? '取消免打扰' : '消息免打扰',
+          Icons.notifications_off_outlined,
+          () {
+            c.muted = !c.muted;
+            _svc.store.upsertConversation(c);
+          },
+        ),
+        SheetAction('清空聊天记录', Icons.delete_outline_rounded, () async {
+          if (!await confirm(
+            context,
+            '清空聊天记录？',
+            message: '只删除本机记录，不可恢复',
+            ok: '清空',
+            danger: true,
+          ))
             return;
+          final s = _state;
+          if (s == null) return;
+          for (final m in [...s.messages]) {
+            await _svc.store.removeMessage(m);
           }
-          await _svc.agents.deliverReply(widget.convId, agent!, t);
-        }),
+        }, danger: true),
       ],
-      if (agent?.agent?.kind == 'relay')
-        SheetAction('复制邀请提示词', Icons.link_rounded, () async {
-          await Clipboard.setData(ClipboardData(text: _svc.agents.invitePromptFor(agent!)));
-          if (mounted) toast(context, '已复制邀请提示词');
-        }),
-      SheetAction(c.pinned ? '取消置顶' : '置顶聊天', Icons.push_pin_outlined, () {
-        c.pinned = !c.pinned;
-        _svc.store.upsertConversation(c);
-      }),
-      SheetAction(c.muted ? '取消免打扰' : '消息免打扰', Icons.notifications_off_outlined, () {
-        c.muted = !c.muted;
-        _svc.store.upsertConversation(c);
-      }),
-      SheetAction('清空聊天记录', Icons.delete_outline_rounded, () async {
-        if (!await confirm(context, '清空聊天记录？', message: '只删除本机记录，不可恢复', ok: '清空', danger: true)) return;
-        final s = _state;
-        if (s == null) return;
-        for (final m in [...s.messages]) {
-          await _svc.store.removeMessage(m);
-        }
-      }, danger: true),
-    ]);
+    );
   }
 
   Future<void> _plus() async {
     FocusScope.of(context).unfocus();
-    await showActionSheet(context, actions: [
-      SheetAction('相册（图片 / 视频）', Icons.photo_library_outlined, () async {
-        try {
-          final xs = await pickPhotos();
-          if (xs.isNotEmpty) await _send(type: MsgType.media, content: '', attachments: xs);
-        } catch (e) {
-          if (mounted) toast(context, '$e');
-        }
-      }),
-      SheetAction('拍照', Icons.photo_camera_outlined, () async {
-        final a = await pickCamera();
-        if (a != null) await _send(type: MsgType.media, content: '', attachments: [a]);
-      }),
-      SheetAction('文件', Icons.attach_file_rounded, () async {
-        try {
-          final a = await pickAnyFile();
-          if (a != null) await _send(type: MsgType.file, content: '', attachments: [a]);
-        } catch (e) {
-          if (mounted) toast(context, '$e');
-        }
-      }),
-      if (_svc.music?.current != null)
-        SheetAction('分享正在听的歌', Icons.music_note_outlined, () {
-          final t = _svc.music!.current!;
-          _send(type: MsgType.music, content: '${t.title}${t.artist.isNotEmpty ? ' - ${t.artist}' : ''}');
+    await showActionSheet(
+      context,
+      actions: [
+        SheetAction('相册（图片 / 视频）', Icons.photo_library_outlined, () async {
+          try {
+            final xs = await pickPhotos();
+            if (xs.isNotEmpty)
+              await _send(type: MsgType.media, content: '', attachments: xs);
+          } catch (e) {
+            if (mounted) toast(context, '$e');
+          }
         }),
-    ]);
+        SheetAction('拍照', Icons.photo_camera_outlined, () async {
+          final a = await pickCamera();
+          if (a != null)
+            await _send(type: MsgType.media, content: '', attachments: [a]);
+        }),
+        SheetAction('文件', Icons.attach_file_rounded, () async {
+          try {
+            final a = await pickAnyFile();
+            if (a != null)
+              await _send(type: MsgType.file, content: '', attachments: [a]);
+          } catch (e) {
+            if (mounted) toast(context, '$e');
+          }
+        }),
+        if (_svc.music?.current != null)
+          SheetAction('分享正在听的歌', Icons.music_note_outlined, () {
+            final t = _svc.music!.current!;
+            _send(
+              type: MsgType.music,
+              content:
+                  '${t.title}${t.artist.isNotEmpty ? ' - ${t.artist}' : ''}',
+            );
+          }),
+      ],
+    );
   }
 
   @override
@@ -282,36 +339,39 @@ class _ChatPageState extends State<ChatPage> {
 
   Widget _page(ConvState? s, double topH) {
     return GlassPage(
-      child: Stack(children: [
-        Positioned.fill(
-          child: s == null
-              ? const SizedBox()
-              : ValueListenableBuilder<double>(
-                  valueListenable: _composerH,
-                  builder: (context, ch, _) {
-                    final kb = MediaQuery.viewInsetsOf(context).bottom;
-                    final bottom = ch + (kb > 0 ? kb : 0) + 8;
-                    return GlassScrollSignal(
-                      child: _MessageList(
+      child: Stack(
+        children: [
+          Positioned.fill(
+            child: s == null
+                ? const SizedBox()
+                : ValueListenableBuilder<double>(
+                    valueListenable: _composerH,
+                    builder: (context, ch, _) {
+                      final kb = MediaQuery.viewInsetsOf(context).bottom;
+                      final bottom = ch + (kb > 0 ? kb : 0) + 8;
+                      return _MessageList(
                         state: s,
                         controller: _scroll,
                         padding: EdgeInsets.only(top: topH + 4, bottom: bottom),
                         onReply: _reply,
                         onMenu: _menu,
                         onRetry: _retry,
-                      ),
-                    );
-                  },
-                ),
-        ),
-        Positioned(left: 0, right: 0, top: 0, child: _header()),
-        Positioned(
-          left: 0,
-          right: 0,
-          bottom: 0,
-          child: MeasureSize(onChange: (sz) => _composerH.value = sz.height, child: _composer()),
-        ),
-      ]),
+                      );
+                    },
+                  ),
+          ),
+          Positioned(left: 0, right: 0, top: 0, child: _header()),
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            child: MeasureSize(
+              onChange: (sz) => _composerH.value = sz.height,
+              child: _composer(),
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -320,24 +380,59 @@ class _ChatPageState extends State<ChatPage> {
       listenable: _svc.store,
       builder: (context, _) {
         final c = _conv;
-        final ch = c == null || c.isGroup ? null : _svc.store.characters[c.memberIds.firstOrNull];
+        final ch = c == null || c.isGroup
+            ? null
+            : _svc.store.characters[c.memberIds.firstOrNull];
         final status = ch?.status;
         final sub = ch?.agent != null
-            ? (ch!.agent!.kind == 'relay' ? '中继 Agent · 房间 ${ch.agent!.room}' : '手动桥接')
-            : (status != null && !status.expired ? '${status.emoji ?? ''} ${status.label}'.trim() : (ch?.model ?? _svc.settings.model));
+            ? (ch!.agent!.kind == 'relay'
+                  ? '中继 Agent · 房间 ${ch.agent!.room}'
+                  : '手动桥接')
+            : (status != null && !status.expired
+                  ? '${status.emoji ?? ''} ${status.label}'.trim()
+                  : (ch?.model ?? _svc.settings.model));
         return GlassTopBar(
           showBack: !widget.embedded,
-          titleWidget: Row(children: [
-            if (ch != null) ...[Avatar(avatar: ch.avatar, name: ch.name, size: 38), const SizedBox(width: 10)],
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                Text(c?.title ?? '', maxLines: 1, overflow: TextOverflow.ellipsis, style: glassText(context, size: 17, weight: FontWeight.w700)),
-                Text(c?.isGroup == true ? '${c!.memberIds.length + 1} 人' : sub,
-                    maxLines: 1, overflow: TextOverflow.ellipsis, style: glassText(context, size: 12, opacity: 0.6)),
-              ]),
+          titleWidget: Row(
+            children: [
+              if (ch != null) ...[
+                Avatar(avatar: ch.avatar, name: ch.name, size: 38),
+                const SizedBox(width: 10),
+              ],
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      c?.title ?? '',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: glassText(
+                        context,
+                        size: 17,
+                        weight: FontWeight.w700,
+                      ),
+                    ),
+                    Text(
+                      c?.isGroup == true ? '${c!.memberIds.length + 1} 人' : sub,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: glassText(context, size: 12, opacity: 0.6),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            GlassRoundButton(
+              icon: Icons.more_horiz_rounded,
+              tooltip: '更多',
+              size: 44,
+              onTap: _more,
             ),
-          ]),
-          actions: [GlassRoundButton(icon: Icons.more_horiz_rounded, tooltip: '更多', size: 44, onTap: _more)],
+          ],
         );
       },
     );
@@ -348,143 +443,203 @@ class _ChatPageState extends State<ChatPage> {
     final safe = MediaQuery.paddingOf(context).bottom;
     return Padding(
       padding: EdgeInsets.fromLTRB(10, 6, 10, (kb > 0 ? kb : safe) + 8),
-      child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        ValueListenableBuilder<Quote?>(
-          valueListenable: _quote,
-          builder: (context, q, _) => q == null
-              ? const SizedBox()
-              : Padding(
-                  padding: const EdgeInsets.only(bottom: 6),
-                  child: GlassPanel(
-                    shape: const GlassShape.rrect(16),
-                    padding: const EdgeInsets.fromLTRB(14, 8, 6, 8),
-                    child: Row(children: [
-                      Expanded(
-                        child: Text('回复 ${q.name}：${q.text}',
-                            maxLines: 1, overflow: TextOverflow.ellipsis, style: glassText(context, size: 13, opacity: 0.7)),
-                      ),
-                      GlassRoundButton(icon: Icons.close_rounded, size: 28, tooltip: '取消引用', onTap: () => _quote.value = null),
-                    ]),
-                  ),
-                ),
-        ),
-        Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-          ValueListenableBuilder<bool>(
-            valueListenable: _voiceMode,
-            builder: (context, v, _) => GlassRoundButton(
-              icon: v ? Icons.keyboard_alt_outlined : Icons.mic_none_rounded,
-              tooltip: v ? '键盘' : '语音',
-              size: 46,
-              onTap: () {
-                _voiceMode.value = !v;
-                if (!v) FocusScope.of(context).unfocus();
-              },
-            ),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: ValueListenableBuilder<bool>(
-              valueListenable: _voiceMode,
-              builder: (context, v, _) => v ? _holdToTalk() : _input(),
-            ),
-          ),
-          const SizedBox(width: 8),
-          GlassRoundButton(
-            icon: Icons.emoji_emotions_outlined,
-            tooltip: '表情',
-            size: 46,
-            onTap: () {
-              FocusScope.of(context).unfocus();
-              _stickers.value = !_stickers.value;
-            },
-          ),
-          const SizedBox(width: 8),
-          ListenableBuilder(
-            listenable: _text,
-            builder: (context, _) => _text.text.trim().isEmpty
-                ? GlassRoundButton(icon: Icons.add_rounded, tooltip: '更多', size: 46, onTap: _plus)
-                : Pressable(
-                    onTap: _send,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ValueListenableBuilder<Quote?>(
+            valueListenable: _quote,
+            builder: (context, q, _) => q == null
+                ? const SizedBox()
+                : Padding(
+                    padding: const EdgeInsets.only(bottom: 6),
                     child: GlassPanel(
-                      shape: const GlassShape.circle(),
-                      width: 46,
-                      height: 46,
-                      tint: kAccent.withValues(alpha: 0.7),
-                      child: const Center(child: Icon(Icons.arrow_upward_rounded, color: Color(0xFFFFFFFF), size: 24)),
+                      shape: const GlassShape.rrect(16),
+                      padding: const EdgeInsets.fromLTRB(14, 8, 6, 8),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              '回复 ${q.name}：${q.text}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: glassText(context, size: 13, opacity: 0.7),
+                            ),
+                          ),
+                          GlassRoundButton(
+                            icon: Icons.close_rounded,
+                            size: 28,
+                            tooltip: '取消引用',
+                            onTap: () => _quote.value = null,
+                          ),
+                        ],
+                      ),
                     ),
                   ),
           ),
-        ]),
-        ValueListenableBuilder<bool>(
-          valueListenable: _stickers,
-          builder: (context, open, _) => AnimatedSwitcher(
-            duration: const Duration(milliseconds: 200),
-            transitionBuilder: (c, a) => FadeTransition(opacity: a, child: SlideTransition(position: Tween(begin: const Offset(0, 0.1), end: Offset.zero).animate(a), child: c)),
-            child: open ? _StickerPanel(onPick: (name, glyph) => _send(type: MsgType.sticker, content: name)) : const SizedBox(key: ValueKey(0)),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              ValueListenableBuilder<bool>(
+                valueListenable: _voiceMode,
+                builder: (context, v, _) => GlassRoundButton(
+                  icon: v
+                      ? Icons.keyboard_alt_outlined
+                      : Icons.mic_none_rounded,
+                  tooltip: v ? '键盘' : '语音',
+                  size: 46,
+                  onTap: () {
+                    _voiceMode.value = !v;
+                    if (!v) FocusScope.of(context).unfocus();
+                  },
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: ValueListenableBuilder<bool>(
+                  valueListenable: _voiceMode,
+                  builder: (context, v, _) => v ? _holdToTalk() : _input(),
+                ),
+              ),
+              const SizedBox(width: 8),
+              GlassRoundButton(
+                icon: Icons.emoji_emotions_outlined,
+                tooltip: '表情',
+                size: 46,
+                onTap: () {
+                  FocusScope.of(context).unfocus();
+                  _stickers.value = !_stickers.value;
+                },
+              ),
+              const SizedBox(width: 8),
+              ListenableBuilder(
+                listenable: _text,
+                builder: (context, _) => _text.text.trim().isEmpty
+                    ? GlassRoundButton(
+                        icon: Icons.add_rounded,
+                        tooltip: '更多',
+                        size: 46,
+                        onTap: _plus,
+                      )
+                    : Pressable(
+                        onTap: _send,
+                        child: GlassPanel(
+                          shape: const GlassShape.circle(),
+                          width: 46,
+                          height: 46,
+                          tint: kAccent.withValues(alpha: 0.7),
+                          child: const Center(
+                            child: Icon(
+                              Icons.arrow_upward_rounded,
+                              color: Color(0xFFFFFFFF),
+                              size: 24,
+                            ),
+                          ),
+                        ),
+                      ),
+              ),
+            ],
           ),
-        ),
-      ]),
+          ValueListenableBuilder<bool>(
+            valueListenable: _stickers,
+            builder: (context, open, _) => AnimatedSwitcher(
+              duration: const Duration(milliseconds: 200),
+              transitionBuilder: (c, a) => FadeTransition(
+                opacity: a,
+                child: SlideTransition(
+                  position: Tween(
+                    begin: const Offset(0, 0.1),
+                    end: Offset.zero,
+                  ).animate(a),
+                  child: c,
+                ),
+              ),
+              child: open
+                  ? _StickerPanel(
+                      onPick: (name, glyph) =>
+                          _send(type: MsgType.sticker, content: name),
+                    )
+                  : const SizedBox(key: ValueKey(0)),
+            ),
+          ),
+        ],
+      ),
     );
   }
 
   Widget _input() => GlassPanel(
-        mode: GlassMode.overlay,
-        shape: const GlassShape.rrect(23),
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 46),
-          child: Center(
-            child: TextField(
-              controller: _text,
-              focusNode: _focus,
-              minLines: 1,
-              maxLines: 5,
-              cursorColor: kAccent,
-              textInputAction: _svc.settings.enterToSend ? TextInputAction.send : TextInputAction.newline,
-              onSubmitted: (_) => _send(),
-              style: glassText(context, size: 16),
-              decoration: InputDecoration(
-                border: InputBorder.none,
-                isDense: true,
-                contentPadding: const EdgeInsets.symmetric(vertical: 12),
-                hintText: '说点什么…',
-                hintStyle: glassText(context, size: 16, opacity: 0.45),
-              ),
-            ),
+    mode: GlassMode.overlay,
+    shape: const GlassShape.rrect(23),
+    padding: const EdgeInsets.symmetric(horizontal: 16),
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 46),
+      child: Center(
+        child: TextField(
+          controller: _text,
+          focusNode: _focus,
+          minLines: 1,
+          maxLines: 5,
+          cursorColor: kAccent,
+          textInputAction: _svc.settings.enterToSend
+              ? TextInputAction.send
+              : TextInputAction.newline,
+          onSubmitted: (_) => _send(),
+          style: glassText(context, size: 16),
+          decoration: InputDecoration(
+            border: InputBorder.none,
+            isDense: true,
+            contentPadding: const EdgeInsets.symmetric(vertical: 12),
+            hintText: '说点什么…',
+            hintStyle: glassText(context, size: 16, opacity: 0.45),
           ),
         ),
-      );
+      ),
+    ),
+  );
 
   Widget _holdToTalk() => GestureDetector(
-        onLongPressStart: (_) async {
-          HapticFeedback.mediumImpact();
-          final ok = await _rec.start();
-          if (!ok) {
-            if (mounted) toast(context, '需要麦克风权限');
-            return;
-          }
-          _recording.value = true;
-        },
-        onLongPressEnd: (d) async {
-          final cancel = d.localPosition.dy < -60;
-          _recording.value = false;
-          final a = await _rec.stop(cancel: cancel);
-          if (a != null) await _send(type: MsgType.voice, content: '', attachments: [a]);
-        },
-        child: ValueListenableBuilder<bool>(
-          valueListenable: _recording,
-          builder: (context, rec, _) => GlassPanel(
-            shape: const GlassShape.rrect(23),
-            height: 46,
-            tint: rec ? kAccentPink.withValues(alpha: 0.35) : null,
-            child: Center(child: Text(rec ? '松开发送 · 上滑取消' : '按住说话', style: glassText(context, size: 15, weight: FontWeight.w600))),
+    onLongPressStart: (_) async {
+      HapticFeedback.mediumImpact();
+      final ok = await _rec.start();
+      if (!ok) {
+        if (mounted) toast(context, '需要麦克风权限');
+        return;
+      }
+      _recording.value = true;
+    },
+    onLongPressEnd: (d) async {
+      final cancel = d.localPosition.dy < -60;
+      _recording.value = false;
+      final a = await _rec.stop(cancel: cancel);
+      if (a != null)
+        await _send(type: MsgType.voice, content: '', attachments: [a]);
+    },
+    child: ValueListenableBuilder<bool>(
+      valueListenable: _recording,
+      builder: (context, rec, _) => GlassPanel(
+        shape: const GlassShape.rrect(23),
+        height: 46,
+        tint: rec ? kAccentPink.withValues(alpha: 0.35) : null,
+        child: Center(
+          child: Text(
+            rec ? '松开发送 · 上滑取消' : '按住说话',
+            style: glassText(context, size: 15, weight: FontWeight.w600),
           ),
         ),
-      );
+      ),
+    ),
+  );
 }
 
 class _MessageList extends StatelessWidget {
-  const _MessageList({required this.state, required this.controller, required this.padding, required this.onReply, required this.onMenu, required this.onRetry});
+  const _MessageList({
+    required this.state,
+    required this.controller,
+    required this.padding,
+    required this.onReply,
+    required this.onMenu,
+    required this.onRetry,
+  });
   final ConvState state;
   final ScrollController controller;
   final EdgeInsets padding;
@@ -504,7 +659,9 @@ class _MessageList extends StatelessWidget {
           reverse: true,
           padding: padding,
           keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-          physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
+          physics: const BouncingScrollPhysics(
+            parent: AlwaysScrollableScrollPhysics(),
+          ),
           itemCount: n + 1,
           // 用 id 做 key：新消息插到底部时已有气泡的 State（思考块展开等）不丢
           findChildIndexCallback: (key) {
@@ -519,8 +676,10 @@ class _MessageList extends StatelessWidget {
             final idx = n - i;
             final m = msgs[idx];
             final prev = idx > 0 ? msgs[idx - 1] : null;
-            final showTime = prev == null || m.createdAt - prev.createdAt > 5 * 60 * 1000;
-            final showAvatar = showTime || prev.senderId != m.senderId || prev.isSystem;
+            final showTime =
+                prev == null || m.createdAt - prev.createdAt > 5 * 60 * 1000;
+            final showAvatar =
+                showTime || prev.senderId != m.senderId || prev.isSystem;
             return RepaintBoundary(
               key: ValueKey<String>(m.id),
               child: MessageItem(
@@ -559,41 +718,69 @@ class _StickerPanelState extends State<_StickerPanel> {
         padding: const EdgeInsets.all(10),
         child: SizedBox(
           height: 230,
-          child: Column(children: [
-            GlassSegmented<int>(values: const [0, 1], labels: const ['团子', '颜文字'], selected: _tab, onChanged: (v) => setState(() => _tab = v)),
-            const SizedBox(height: 8),
-            Expanded(
-              child: _tab == 0
-                  ? GridView.count(
-                      crossAxisCount: 5,
-                      mainAxisSpacing: 6,
-                      crossAxisSpacing: 6,
-                      children: [
-                        for (final s in kBuiltinStickers)
-                          Pressable(
-                            onTap: () => widget.onPick(s.name, s.glyph),
-                            child: Column(mainAxisSize: MainAxisSize.min, children: [
-                              Text(s.glyph, style: const TextStyle(fontSize: 30)),
-                              Text(s.name, style: glassText(context, size: 11, opacity: 0.6)),
-                            ]),
-                          ),
-                      ],
-                    )
-                  : GridView.count(
-                      crossAxisCount: 3,
-                      childAspectRatio: 2.4,
-                      mainAxisSpacing: 6,
-                      crossAxisSpacing: 6,
-                      children: [
-                        for (final k in kKaomoji)
-                          Pressable(
-                            onTap: () => context.findAncestorStateOfType<_ChatPageState>()?._send(content: k),
-                            child: Center(child: Text(k, maxLines: 1, style: glassText(context, size: 14))),
-                          ),
-                      ],
-                    ),
-            ),
-          ]),
+          child: Column(
+            children: [
+              GlassSegmented<int>(
+                values: const [0, 1],
+                labels: const ['团子', '颜文字'],
+                selected: _tab,
+                onChanged: (v) => setState(() => _tab = v),
+              ),
+              const SizedBox(height: 8),
+              Expanded(
+                child: _tab == 0
+                    ? GridView.count(
+                        crossAxisCount: 5,
+                        mainAxisSpacing: 6,
+                        crossAxisSpacing: 6,
+                        children: [
+                          for (final s in kBuiltinStickers)
+                            Pressable(
+                              onTap: () => widget.onPick(s.name, s.glyph),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    s.glyph,
+                                    style: const TextStyle(fontSize: 30),
+                                  ),
+                                  Text(
+                                    s.name,
+                                    style: glassText(
+                                      context,
+                                      size: 11,
+                                      opacity: 0.6,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                        ],
+                      )
+                    : GridView.count(
+                        crossAxisCount: 3,
+                        childAspectRatio: 2.4,
+                        mainAxisSpacing: 6,
+                        crossAxisSpacing: 6,
+                        children: [
+                          for (final k in kKaomoji)
+                            Pressable(
+                              onTap: () => context
+                                  .findAncestorStateOfType<_ChatPageState>()
+                                  ?._send(content: k),
+                              child: Center(
+                                child: Text(
+                                  k,
+                                  maxLines: 1,
+                                  style: glassText(context, size: 14),
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -602,7 +789,14 @@ class _StickerPanelState extends State<_StickerPanel> {
 
 /// 长按菜单：表情回应 + 操作；从被按的气泡附近弹出（opacity + scale）。
 class _MenuRoute extends PopupRoute<String> {
-  _MenuRoute({required this.glass, required this.anchor, required this.me, required this.canRecall, required this.canEdit, required this.canRegen});
+  _MenuRoute({
+    required this.glass,
+    required this.anchor,
+    required this.me,
+    required this.canRecall,
+    required this.canEdit,
+    required this.canRegen,
+  });
   final GlassController glass;
   final Rect anchor;
   final bool me, canRecall, canEdit, canRegen;
@@ -617,11 +811,17 @@ class _MenuRoute extends PopupRoute<String> {
   Duration get transitionDuration => const Duration(milliseconds: 200);
 
   @override
-  Widget buildPage(BuildContext context, Animation<double> a, Animation<double> sa) {
+  Widget buildPage(
+    BuildContext context,
+    Animation<double> a,
+    Animation<double> sa,
+  ) {
     final size = MediaQuery.sizeOf(context);
     const menuH = 250.0;
     final below = anchor.bottom + menuH < size.height - 40;
-    final top = below ? anchor.bottom + 6 : (anchor.top - menuH - 6).clamp(40.0, size.height - menuH);
+    final top = below
+        ? anchor.bottom + 6
+        : (anchor.top - menuH - 6).clamp(40.0, size.height - menuH);
     final items = <(String, IconData, String)>[
       ('复制', Icons.copy_rounded, 'copy'),
       ('引用', Icons.format_quote_rounded, 'quote'),
@@ -633,65 +833,116 @@ class _MenuRoute extends PopupRoute<String> {
     return GlassScope(
       controller: glass,
       child: BackdropGroup(
-        child: Stack(children: [
-          Positioned(
-            top: top,
-            left: me ? null : 56,
-            right: me ? 56 : null,
-            child: FadeTransition(
-              opacity: a,
-              child: ScaleTransition(
-                scale: Tween(begin: 0.92, end: 1.0).animate(CurvedAnimation(parent: a, curve: Curves.easeOutBack)),
-                alignment: me ? Alignment.topRight : Alignment.topLeft,
-                child: Column(crossAxisAlignment: me ? CrossAxisAlignment.end : CrossAxisAlignment.start, children: [
-                  GlassPanel(
-                    shape: const GlassShape.rrect(24),
-                    emphasis: 0.5,
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-                    child: Row(mainAxisSize: MainAxisSize.min, children: [
-                      for (final e in const ['❤️', '😂', '😮', '😢', '👍', '🙏'])
-                        Pressable(
-                          onTap: () => Navigator.of(context).pop('react:$e'),
-                          child: Padding(padding: const EdgeInsets.all(6), child: Text(e, style: const TextStyle(fontSize: 24))),
+        child: Stack(
+          children: [
+            Positioned(
+              top: top,
+              left: me ? null : 56,
+              right: me ? 56 : null,
+              child: FadeTransition(
+                opacity: a,
+                child: ScaleTransition(
+                  scale: Tween(begin: 0.92, end: 1.0).animate(
+                    CurvedAnimation(parent: a, curve: Curves.easeOutBack),
+                  ),
+                  alignment: me ? Alignment.topRight : Alignment.topLeft,
+                  child: Column(
+                    crossAxisAlignment: me
+                        ? CrossAxisAlignment.end
+                        : CrossAxisAlignment.start,
+                    children: [
+                      GlassPanel(
+                        shape: const GlassShape.rrect(24),
+                        emphasis: 0.5,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 6,
                         ),
-                    ]),
-                  ),
-                  const SizedBox(height: 8),
-                  GlassPanel(
-                    shape: const GlassShape.rrect(20),
-                    emphasis: 0.55,
-                    padding: const EdgeInsets.symmetric(vertical: 6),
-                    child: IntrinsicWidth(
-                      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                        for (final it in items)
-                          Pressable(
-                            scale: 0.97,
-                            onTap: () => Navigator.of(context).pop(it.$3),
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
-                              child: Row(children: [
-                                Icon(it.$2, size: 19, color: it.$3 == 'delete' ? const Color(0xFFE5546F) : glassFg(context)),
-                                const SizedBox(width: 12),
-                                Text(it.$1,
-                                    style: glassText(context, size: 15).copyWith(color: it.$3 == 'delete' ? const Color(0xFFE5546F) : null)),
-                              ]),
-                            ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            for (final e in const [
+                              '❤️',
+                              '😂',
+                              '😮',
+                              '😢',
+                              '👍',
+                              '🙏',
+                            ])
+                              Pressable(
+                                onTap: () =>
+                                    Navigator.of(context).pop('react:$e'),
+                                child: Padding(
+                                  padding: const EdgeInsets.all(6),
+                                  child: Text(
+                                    e,
+                                    style: const TextStyle(fontSize: 24),
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      GlassPanel(
+                        shape: const GlassShape.rrect(20),
+                        emphasis: 0.55,
+                        padding: const EdgeInsets.symmetric(vertical: 6),
+                        child: IntrinsicWidth(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              for (final it in items)
+                                Pressable(
+                                  scale: 0.97,
+                                  onTap: () => Navigator.of(context).pop(it.$3),
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 18,
+                                      vertical: 10,
+                                    ),
+                                    child: Row(
+                                      children: [
+                                        Icon(
+                                          it.$2,
+                                          size: 19,
+                                          color: it.$3 == 'delete'
+                                              ? const Color(0xFFE5546F)
+                                              : glassFg(context),
+                                        ),
+                                        const SizedBox(width: 12),
+                                        Text(
+                                          it.$1,
+                                          style: glassText(context, size: 15)
+                                              .copyWith(
+                                                color: it.$3 == 'delete'
+                                                    ? const Color(0xFFE5546F)
+                                                    : null,
+                                              ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                            ],
                           ),
-                      ]),
-                    ),
+                        ),
+                      ),
+                    ],
                   ),
-                ]),
+                ),
               ),
             ),
-          ),
-        ]),
+          ],
+        ),
       ),
     );
   }
 }
 
 /// 给其它页面用：打开某个会话。
-Future<void> openChat(BuildContext context, String convId) => push(context, ChatPage(convId: convId));
+Future<void> openChat(BuildContext context, String convId) =>
+    push(context, ChatPage(convId: convId));
 
 /// 延迟执行，避免在 build 中改状态
 void later(VoidCallback f) => scheduleMicrotask(f);
