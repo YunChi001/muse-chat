@@ -14,36 +14,111 @@ import 'package:flutter/widgets.dart';
 import 'background.dart';
 import 'glass_controller.dart';
 
-class GlassBackdrop extends StatelessWidget {
+class GlassBackdrop extends StatefulWidget {
   const GlassBackdrop({super.key, required this.child});
   final Widget child;
+
+  @override
+  State<GlassBackdrop> createState() => _GlassBackdropState();
+}
+
+/// 页内「运动信号」：本页任一滚动视图滚动时触发（每次 ScrollUpdate 一次，
+/// markNeedsPaint 天然按帧合并）。只有边光层（各自独立 RepaintBoundary 的
+/// 小图层）订阅它——滚动时只重录边光几笔，不 build、不 layout、不重画卡片内容。
+class GlassMotion extends ChangeNotifier {
+  void tick() => notifyListeners();
+}
+
+/// 向下提供本页的 [GlassMotion]（读取不建依赖：通知走 Listenable，不走 rebuild）。
+class GlassMotionScope extends InheritedWidget {
+  const GlassMotionScope({super.key, required this.motion, required super.child});
+  final GlassMotion motion;
+
+  static GlassMotion? maybeOf(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<GlassMotionScope>()?.motion;
+
+  @override
+  bool updateShouldNotify(GlassMotionScope old) => old.motion != motion;
+}
+
+class _GlassBackdropState extends State<GlassBackdrop> {
+  final GlassMotion _motion = GlassMotion();
+  Size? _lastViewport;
+  double? _lastDpr;
+
+  @override
+  void dispose() {
+    _motion.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     final c = GlassScope.of(context);
     final size = MediaQuery.sizeOf(context);
-    // 视口尺寸变化（旋转 / 分屏）→ 控制器内部防抖 220ms 再重采样 / 重算纹理
-    WidgetsBinding.instance.addPostFrameCallback(
-      (_) => c.setViewport(
-        size,
-        devicePixelRatio: MediaQuery.devicePixelRatioOf(context),
-      ),
-    );
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        RepaintBoundary(
-          child: _Bg(
-            spec: c.background,
-            image: c.image,
-            frost: c.frostImage,
-            frostScale: c.frostScale,
-            screen: size,
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+    // 视口尺寸变化（旋转 / 分屏）→ 控制器内部防抖 220ms 再重采样 / 重算纹理。
+    // 只在尺寸真的变了时才排回调（原先每次 build 都排一个）。
+    if (size != _lastViewport || dpr != _lastDpr) {
+      _lastViewport = size;
+      _lastDpr = dpr;
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => c.setViewport(size, devicePixelRatio: dpr),
+      );
+    }
+    return GlassOrigin(
+      child: NotificationListener<ScrollUpdateNotification>(
+        onNotification: (_) {
+          _motion.tick();
+          return false;
+        },
+        child: GlassMotionScope(
+          motion: _motion,
+          // 悬浮件（顶栏钮 / 标签栏 / 输入栏）共用一次 backdrop 快照（BackdropGroup）：
+          // Impeller 上每个独立 BackdropFilter 都要把整屏渲染目标结束、解析、拷贝一次，
+          // 一页 6–8 个就是每帧 6–8 次整屏拷贝；分组后每帧只拷一次。
+          child: BackdropGroup(
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                RepaintBoundary(
+                  child: _Bg(
+                    spec: c.background,
+                    image: c.image,
+                    frost: c.frostImage,
+                    frostScale: c.frostScale,
+                    screen: size,
+                  ),
+                ),
+                widget.child,
+              ],
+            ),
           ),
         ),
-        child,
-      ],
+      ),
     );
+  }
+}
+
+/// 页面原点标记：边光层用「到本标记的变换 + 本标记的布局位置」求自己在屏幕上的
+/// 矩形——排除路由转场的位移（转场在标记之外），包含滚动偏移（滚动在标记之内）。
+class GlassOrigin extends SingleChildRenderObjectWidget {
+  const GlassOrigin({super.key, super.child});
+  @override
+  RenderGlassOrigin createRenderObject(BuildContext context) => RenderGlassOrigin();
+}
+
+class RenderGlassOrigin extends RenderProxyBox {
+  /// 本标记在屏幕上的布局位置（逐级累加 parentData.offset，不含绘制变换）。
+  Offset get screenOrigin {
+    var origin = Offset.zero;
+    RenderObject? n = this;
+    while (n != null && n.parent is RenderBox) {
+      final pd = n.parentData;
+      if (pd is BoxParentData) origin += pd.offset;
+      n = n.parent;
+    }
+    return origin;
   }
 }
 

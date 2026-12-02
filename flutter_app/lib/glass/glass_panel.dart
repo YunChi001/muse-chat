@@ -18,7 +18,11 @@ library;
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:flutter/rendering.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
+
+import 'glass_backdrop.dart';
 
 import 'glass_controller.dart';
 import 'glass_params.dart';
@@ -142,12 +146,18 @@ class GlassPanel extends StatelessWidget {
     if (tint != null) fill = Color.alphaBlend(tint!, fill);
 
     // 边光层（下）＋内容层（上）：与旧结构同一叠序，内容永远在边光之上、永不被滤镜碰。
+    // 边光层自成一个小 RepaintBoundary（_RimHost），订阅本页滚动信号：
+    // 滚动时只重录边光这几笔（按卡片当前屏幕位置查光源场，§4.3 逐帧跟随），
+    // 卡片内容与阴影不重画。
     final rimAndContent = Stack(
       children: [
         Positioned.fill(
           child: IgnorePointer(
-            child: CustomPaint(
-              painter: RimPainter(controller: c, params: p, shape: shape),
+            child: _RimHost(
+              motion: GlassMotionScope.maybeOf(context),
+              child: CustomPaint(
+                painter: RimPainter(controller: c, params: p, shape: shape),
+              ),
             ),
           ),
         ),
@@ -170,7 +180,12 @@ class GlassPanel extends StatelessWidget {
         params: p,
         shape: shape,
         refract: refract,
-        child: DecoratedBox(decoration: decoration, child: rimAndContent),
+        // 悬浮件内部的玻璃（如标签栏选中块）已经在这层 backdrop 之上：
+        // 一律按 flow 画（底色＋边光），不再嵌套第二层 backdrop（模糊的模糊）。
+        child: GlassModeScope(
+          mode: GlassMode.flow,
+          child: DecoratedBox(decoration: decoration, child: rimAndContent),
+        ),
       );
     }
     if (shadow) {
@@ -230,8 +245,8 @@ class _OverlayGlassState extends State<_OverlayGlass> {
   @override
   void didUpdateWidget(_OverlayGlass old) {
     super.didUpdateWidget(old);
-    if (old.params != widget.params || old.shape != widget.shape)
-      _queueMeasure();
+    // 任何重建（参数、形状、父级随键盘移动等）都重新量一次；位置没变则不 setState。
+    _queueMeasure();
   }
 
   @override
@@ -247,8 +262,8 @@ class _OverlayGlassState extends State<_OverlayGlass> {
       _measureQueued = false;
       if (!mounted) return;
       final box = context.findRenderObject() as RenderBox?;
-      if (box == null || !box.hasSize) return;
-      final g = box.localToGlobal(Offset.zero) & box.size;
+      if (box == null || !box.hasSize || !box.attached) return;
+      final g = glassScreenRect(box);
       if (g != _globalRect) setState(() => _globalRect = g);
     });
   }
@@ -295,10 +310,20 @@ class _OverlayGlassState extends State<_OverlayGlass> {
   Widget build(BuildContext context) {
     final dpr = MediaQuery.devicePixelRatioOf(context);
     final screen = MediaQuery.sizeOf(context);
-    Widget content = widget.child;
+    // blur＋饱和＋（可选）折射合成一个滤镜、挂一个 BackdropFilter.grouped：
+    // 同页所有悬浮件共用 GlassBackdrop 里 BackdropGroup 的那一次快照。
+    // 旧写法是两层 BackdropFilter（折射层读取模糊层的结果），每个悬浮件每帧
+    // 两次整屏快照；compose(outer: 折射, inner: 模糊饱和) 语义相同（先模糊再弯折）。
     final rf = _refractFilter(dpr, screen);
-    if (rf != null) content = BackdropFilter(filter: rf, child: content);
-    content = BackdropFilter(filter: _blurSat, child: content);
+    var filter = _blurSat;
+    if (rf != null) {
+      try {
+        filter = ui.ImageFilter.compose(outer: rf, inner: _blurSat);
+      } catch (_) {
+        filter = _blurSat;
+      }
+    }
+    Widget content = BackdropFilter.grouped(filter: filter, child: widget.child);
     if (widget.shape.circle) return ClipOval(child: content);
     return ClipRRect(
       borderRadius: BorderRadius.circular(
@@ -306,6 +331,101 @@ class _OverlayGlassState extends State<_OverlayGlass> {
       ),
       child: content,
     );
+  }
+}
+
+/// [box] 在屏幕上的矩形：到最近的页面原点标记（[RenderGlassOrigin]）的变换
+/// 加上标记的布局位置——含滚动偏移，不含路由转场位移（转场途中量到的也是
+/// 停稳后的位置）。没有标记（弹层等）时退回 localToGlobal。
+Rect glassScreenRect(RenderBox box) {
+  RenderObject? n = box.parent;
+  while (n != null && n is! RenderGlassOrigin) {
+    n = n.parent;
+  }
+  if (n is RenderGlassOrigin) {
+    final p = MatrixUtils.transformPoint(box.getTransformTo(n), Offset.zero);
+    return (p + n.screenOrigin) & box.size;
+  }
+  return box.localToGlobal(Offset.zero) & box.size;
+}
+
+/// 边光层宿主：独立 RepaintBoundary，订阅本页 [GlassMotion]（滚动）后只重画自己；
+/// 绘制前把本卡的屏幕矩形交给 [RimPainter]（RepaintBoundary 内画布变换是图层本地的，
+/// 不能再从 canvas 变换里读全局位置）。
+class _RimHost extends SingleChildRenderObjectWidget {
+  const _RimHost({required this.motion, super.child});
+  final Listenable? motion;
+
+  @override
+  _RenderRimHost createRenderObject(BuildContext context) => _RenderRimHost(motion);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderRimHost r) => r.motion = motion;
+}
+
+class _RenderRimHost extends RenderProxyBox {
+  _RenderRimHost(this._motion);
+  Listenable? _motion;
+
+  set motion(Listenable? m) {
+    if (identical(m, _motion)) return;
+    if (attached) _motion?.removeListener(_onMotion);
+    _motion = m;
+    if (attached) _motion?.addListener(_onMotion);
+  }
+
+  // 滚动通知发生在布局之前（此时变换还是上一帧的），所以这里不比较位置，
+  // 直接标脏；markNeedsPaint 同帧多次只算一次，重画的只是边光这一个小图层。
+  void _onMotion() {
+    if (attached) markNeedsPaint();
+  }
+
+  /// 上次绘制时的屏幕矩形。非滚动导致的移动（布局变化、插入新消息把旧气泡顶上去）
+  /// 不会让独立图层重画——由帧末检查兜底：位置变了就标脏，下一帧补画（滞后 1 帧）。
+  Rect? _paintedRect;
+
+  static final Set<_RenderRimHost> _live = {};
+  static bool _hooked = false;
+
+  static void _endOfFrame(Duration _) {
+    for (final h in _live) {
+      if (!h.attached || !h.hasSize || h._paintedRect == null) continue;
+      try {
+        if (glassScreenRect(h) != h._paintedRect) h.markNeedsPaint();
+      } catch (_) {}
+    }
+  }
+
+  @override
+  bool get isRepaintBoundary => true;
+
+  @override
+  void attach(PipelineOwner owner) {
+    super.attach(owner);
+    _motion?.addListener(_onMotion);
+    _live.add(this);
+    if (!_hooked) {
+      _hooked = true;
+      SchedulerBinding.instance.addPersistentFrameCallback(_endOfFrame);
+    }
+  }
+
+  @override
+  void detach() {
+    _motion?.removeListener(_onMotion);
+    _live.remove(this);
+    super.detach();
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    final c = child;
+    if (c is RenderCustomPaint && c.painter is RimPainter) {
+      final r = glassScreenRect(this);
+      _paintedRect = r;
+      (c.painter! as RimPainter).screenRect = r;
+    }
+    super.paint(context, offset);
   }
 }
 
@@ -331,6 +451,9 @@ class RimPainter extends CustomPainter {
   final LightField field;
   final Size viewport;
 
+  /// 宿主（_RimHost）在绘制前写入的本卡屏幕矩形；为空时退回从画布变换推算。
+  Rect? screenRect;
+
   /// 最近一次实际绘制用到的光照（静态调试钩子，测试读取——painter 实例会随
   /// 重建更换，实例字段读到的可能是还没绘制过的新实例）。
   static RimLighting? debugLastPaintedLighting;
@@ -349,7 +472,10 @@ class RimPainter extends CustomPainter {
     final m = canvas.getTransform();
     final sx = m[0], sy = m[5];
     final Rect global;
-    if (sx > 0 && sy > 0) {
+    final sr = screenRect;
+    if (sr != null) {
+      global = Offset(sr.left, sr.top) & size;
+    } else if (sx > 0 && sy > 0) {
       // 根画布以物理像素计（变换含 DPR 缩放），平移量除回缩放即逻辑坐标。
       global = Rect.fromLTWH(m[12] / sx, m[13] / sy, size.width, size.height);
     } else {
@@ -402,22 +528,14 @@ void paintRim(
 ) {
   final w = p.hairline;
   final r = shape.resolveRadius(rect.size, p);
-  final rr = RRect.fromRectAndRadius(rect, Radius.circular(r));
 
-  // 1) 贴边内晕：裁在轮廓内，深度 ≤ 9px（stroke 4px 只有一半在内 + blur σ3）。
-  canvas.save();
-  canvas.clipRRect(rr);
-  _strokeDirectional(
-    canvas,
-    rect,
-    r,
-    shape.circle,
-    4.0,
-    l,
-    0.42,
-    maskFilter: const MaskFilter.blur(BlurStyle.normal, 3),
-  );
-  canvas.restore();
+  // 1) 贴边内晕：视觉口径与旧实现相同（4px 描边压在轮廓上、σ3 高斯、只留轮廓内，
+  //    深度 ≤ 9px），但不再用 MaskFilter.blur——Impeller 没有光栅缓存，每个带
+  //    MaskFilter 的描边每帧都要开一个离屏 pass 再做两遍高斯；一屏十几张卡 × 8 段
+  //    就是每帧上百个离屏 pass（本轮查到的头号卡顿源）。现在把同一条高斯剖面
+  //    直接算成渐变：直边 = 一块垂直于边的线性渐变矩形，圆角 = 几圈沿法线走的
+  //    sweep 渐变细环。全部是普通填充/描边，无离屏、无裁剪。
+  _paintInnerGlow(canvas, rect, r, shape.circle, l, 0.42);
 
   // 2) 发丝边线（宽度只由参数决定；亮度只靠透明度）。描边中心压在 deflate(w/2) 的
   //    轮廓上，即一条真实宽度的边（规范 §2：宽度由真实 border 提供，不用 mask 镂空）。
@@ -435,6 +553,102 @@ void paintRim(
   }
 }
 
+/// 内晕剖面：宽 4px、居中压在轮廓上的描边经 σ=3 高斯模糊后，在轮廓内距边 [d] 处的
+/// 相对强度（= Φ((2−d)/3) − Φ((−2−d)/3)）。d=0 ≈ 0.50，d=4 ≈ 0.23，d=8 ≈ 0.025。
+double innerGlowProfile(double d) {
+  double phi(double x) => 0.5 * (1 + _erf(x / math.sqrt2));
+  return (phi((2 - d) / 3) - phi((-2 - d) / 3)).clamp(0.0, 1.0);
+}
+
+double _erf(double x) {
+  // Abramowitz–Stegun 7.1.26（误差 < 1.5e-7）
+  final t = 1 / (1 + 0.3275911 * x.abs());
+  final y = 1 -
+      (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) *
+          t *
+          math.exp(-x * x);
+  return x >= 0 ? y : -y;
+}
+
+/// 内晕深度（逻辑 px）：剖面到 9px 已 < 0.01。
+const double kInnerGlowDepth = 9;
+const List<double> _glowStops = [0, 0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875, 1];
+const int _glowRings = 6;
+
+void _paintInnerGlow(Canvas canvas, Rect rect, double r, bool circle, RimLighting l, double gain) {
+  Color col(double normal, double d) => _rimWhite.withValues(
+        alpha: (l.alphaFor(normal) * gain * innerGlowProfile(d)).clamp(0.0, 1.0),
+      );
+  const depth = kInnerGlowDepth;
+  const ringW = depth / _glowRings;
+
+  // 一圈沿法线变色的细环（圆心 c、半径 rad、角度区间），第 j 圈对应距边 d。
+  void ring(Offset c, double rad, double startRad, double sweep, double d, int n) {
+    if (rad <= ringW / 2) return;
+    final colors = <Color>[];
+    final stops = <double>[];
+    for (var i = 0; i <= n; i++) {
+      final t = i / n;
+      colors.add(col((startRad + t * sweep) * 180 / math.pi + 90, d));
+      stops.add(t);
+    }
+    final paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = ringW
+      ..shader = ui.Gradient.sweep(c, colors, stops, TileMode.clamp, startRad, startRad + sweep);
+    if (sweep >= math.pi * 2 - 1e-6) {
+      canvas.drawCircle(c, rad, paint);
+    } else {
+      canvas.drawArc(Rect.fromCircle(center: c, radius: rad), startRad, sweep, false, paint);
+    }
+  }
+
+  if (circle) {
+    final c = rect.center;
+    final rad = math.min(rect.width, rect.height) / 2;
+    for (var j = 0; j < _glowRings; j++) {
+      final d = (j + 0.5) * ringW;
+      ring(c, rad - d, 0, math.pi * 2, d, 36);
+    }
+    return;
+  }
+
+  final rr = r.clamp(0.0, math.min(rect.width, rect.height) / 2).toDouble();
+  final dep = math.min(depth, math.min(rect.width, rect.height) / 2);
+  // 直边：垂直于边的线性渐变带（剖面精确，无分段）
+  void band(Rect area, Offset from, Offset to, double normal) {
+    if (area.width <= 0.01 || area.height <= 0.01) return;
+    final colors = [for (final t in _glowStops) col(normal, t * depth)];
+    canvas.drawRect(
+      area,
+      Paint()..shader = ui.Gradient.linear(from, to, colors, _glowStops),
+    );
+  }
+
+  band(Rect.fromLTRB(rect.left + rr, rect.top, rect.right - rr, rect.top + dep),
+      Offset(0, rect.top), Offset(0, rect.top + depth), 0);
+  band(Rect.fromLTRB(rect.right - dep, rect.top + rr, rect.right, rect.bottom - rr),
+      Offset(rect.right, 0), Offset(rect.right - depth, 0), 90);
+  band(Rect.fromLTRB(rect.left + rr, rect.bottom - dep, rect.right - rr, rect.bottom),
+      Offset(0, rect.bottom), Offset(0, rect.bottom - depth), 180);
+  band(Rect.fromLTRB(rect.left, rect.top + rr, rect.left + dep, rect.bottom - rr),
+      Offset(rect.left, 0), Offset(rect.left + depth, 0), 270);
+  if (rr <= 0.01) return;
+  // 圆角：几圈细环（法线从圆角圆心辐射，颜色随法线走）
+  for (final (c, start) in [
+    (Offset(rect.right - rr, rect.top + rr), -math.pi / 2),
+    (Offset(rect.right - rr, rect.bottom - rr), 0.0),
+    (Offset(rect.left + rr, rect.bottom - rr), math.pi / 2),
+    (Offset(rect.left + rr, rect.top + rr), math.pi),
+  ]) {
+    for (var j = 0; j < _glowRings; j++) {
+      final d = (j + 0.5) * ringW;
+      if (d >= rr) break;
+      ring(c, rr - d, start, math.pi / 2, d, 8);
+    }
+  }
+}
+
 /// 沿圆角矩形描边，每段颜色 = 该段外法线方向的边光透明度。
 /// 直边法线恒定 → 纯色；圆角段法线从圆心辐射 → 以圆角圆心为中心的 SweepGradient，精确跟随法线。
 void _strokeDirectional(
@@ -444,13 +658,11 @@ void _strokeDirectional(
   bool circle,
   double width,
   RimLighting l,
-  double gain, {
-  MaskFilter? maskFilter,
-}) {
+  double gain,
+) {
   Paint paintFor() => Paint()
     ..style = PaintingStyle.stroke
     ..strokeWidth = width
-    ..maskFilter = maskFilter
     ..isAntiAlias = true;
 
   Color col(double normal) =>
