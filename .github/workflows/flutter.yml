@@ -20,6 +20,8 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    env:
+      HAS_SERVER_KEY: ${{ secrets.MUSE_SERVER_SSH_KEY != '' && secrets.MUSE_SERVER_SSH_TARGET != '' }}
     defaults:
       run:
         working-directory: flutter_app
@@ -102,23 +104,71 @@ jobs:
           path: flutter_app/test/output/
           if-no-files-found: ignore
 
+      - name: Delta patches (bsdiff vs recent published builds)
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash ops/ci_make_deltas.sh "${{ steps.apk.outputs.file }}" "$BUILD_NUMBER"
+
       - name: Publish rolling preview (prerelease)
         working-directory: .
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           cp "${{ steps.apk.outputs.file }}" MuseChat-flutter-preview.apk
-          SIZE=$(stat -c %s MuseChat-flutter-preview.apk)
           # 更新说明：本次推送里各提交的标题（最多 8 条）；手动触发时取 HEAD 标题
           NOTES=$(jq -r '[.commits // [] | .[] | .message | split("\n")[0]] | .[-8:] | map("• " + .) | join("\n")' "$GITHUB_EVENT_PATH")
           if [ -z "$NOTES" ]; then NOTES="• $(git log -1 --format=%s)"; fi
+          echo "$NOTES" > delta/notes.txt
+          # version.json：全量 APK + 哈希 + 多基线差分（patch = 最近一版的差分，兼容只读 patch 的旧客户端）
           jq -n --argjson code "$BUILD_NUMBER" --arg name "$BUILD_NAME" --arg commit "${GITHUB_SHA::7}" \
-            --arg notes "$NOTES" --argjson size "$SIZE" \
+            --arg notes "$NOTES" --argjson size "$NEW_SIZE" --arg sha "$NEW_SHA" \
             --arg apk "https://github.com/${GITHUB_REPOSITORY}/releases/download/flutter-preview/MuseChat-flutter-preview.apk" \
-            '{versionCode:$code, versionName:$name, commit:$commit, notes:$notes, apk:$apk, size:$size}' > version.json
+            --slurpfile patches delta/out/patches.github.json \
+            '{versionCode:$code, versionName:$name, commit:$commit, notes:$notes, apk:$apk, size:$size,
+              apkSize:$size, apkSha256:$sha, patches:$patches[0], patch:($patches[0][0] // null)}' > version.json
           cat version.json
           gh release delete flutter-preview -y --cleanup-tag || true
-          gh release create flutter-preview MuseChat-flutter-preview.apk version.json \
+          PATCHES=(delta/out/*.bsdiff); [ -e "${PATCHES[0]}" ] || PATCHES=()
+          gh release create flutter-preview MuseChat-flutter-preview.apk version.json "${PATCHES[@]}" \
             --prerelease --target "$GITHUB_SHA" \
             --title "Flutter 预览版 ${BUILD_NAME} (build ${BUILD_NUMBER} · ${GITHUB_SHA::7})" \
-            --notes "Flutter 原生重写的测试构建，随 flutter 分支每次推送自动更新。不是正式版本。应用内「设置 → 检查更新」会读取 version.json。"$'\n\n'"$NOTES"
+            --notes "Flutter 原生重写的测试构建，随 flutter 分支每次推送自动更新。不是正式版本。应用内「设置 → 检查更新」会读取 version.json，能增量就只下差分包（本机合成后验 SHA-256）。"$'\n\n'"$NOTES"
+
+      - name: Update delta baselines (flutter-history)
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+          KEEP: 6
+        run: |
+          cp "${{ steps.apk.outputs.file }}" "delta/MuseChat-${BUILD_NUMBER}.apk"
+          if ! gh release view flutter-history >/dev/null 2>&1; then
+            gh release create flutter-history --prerelease --target "$GITHUB_SHA" \
+              --title "增量基线（内部，CI 自动维护）" \
+              --notes "CI 用来生成增量包的历史 APK（最近 ${KEEP} 个 build）。请装 flutter-preview，不要装这里的包。"
+          fi
+          gh release upload flutter-history "delta/MuseChat-${BUILD_NUMBER}.apk" --clobber
+          for old in $(gh release view flutter-history --json assets -q '.assets[].name' | grep -E '^MuseChat-[0-9]+\.apk$' | sed -E 's/MuseChat-([0-9]+)\.apk/\1/' | sort -rn | tail -n +$((KEEP + 1))); do
+            gh release delete-asset flutter-history "MuseChat-${old}.apk" -y || true
+          done
+
+      - name: Publish to own server (optional, needs MUSE_SERVER_SSH_KEY)
+        if: ${{ env.HAS_SERVER_KEY == 'true' }}
+        working-directory: .
+        env:
+          SSH_KEY: ${{ secrets.MUSE_SERVER_SSH_KEY }}
+          SSH_TARGET: ${{ secrets.MUSE_SERVER_SSH_TARGET }}
+          REMOTE_DIR: /opt/star2/yushang/pb_public/muse-releases
+        run: |
+          mkdir -p ~/.ssh && echo "$SSH_KEY" > ~/.ssh/id && chmod 600 ~/.ssh/id
+          cp "${{ steps.apk.outputs.file }}" "delta/out/MuseChat-${BUILD_NUMBER}.apk"
+          jq -n --argjson code "$BUILD_NUMBER" --arg name "$BUILD_NAME" --arg commit "${GITHUB_SHA::7}" \
+            --rawfile notes delta/notes.txt --argjson size "$NEW_SIZE" --arg sha "$NEW_SHA" \
+            --arg apk "MuseChat-${BUILD_NUMBER}.apk" --slurpfile patches delta/out/patches.server.json \
+            '{versionCode:$code, versionName:$name, commit:$commit, notes:($notes|rtrimstr("\n")), apk:$apk, size:$size,
+              apkSize:$size, apkSha256:$sha, patches:$patches[0], patch:($patches[0][0] // null)}' > delta/out/version.json
+          # 先传包体与差分，version.json 最后传
+          PATCHES=(delta/out/*.bsdiff); [ -e "${PATCHES[0]}" ] || PATCHES=()
+          scp -i ~/.ssh/id -o StrictHostKeyChecking=accept-new "delta/out/MuseChat-${BUILD_NUMBER}.apk" "${PATCHES[@]}" "$SSH_TARGET:$REMOTE_DIR/"
+          scp -i ~/.ssh/id -o StrictHostKeyChecking=accept-new delta/out/version.json "$SSH_TARGET:$REMOTE_DIR/"
+          curl -fsS http://39.107.40.172:8090/muse-releases/version.json | jq -e --argjson c "$BUILD_NUMBER" '.versionCode == $c'
