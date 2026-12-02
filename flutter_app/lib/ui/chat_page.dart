@@ -367,7 +367,8 @@ class _ChatPageState extends State<ChatPage> {
             bottom: 0,
             child: MeasureSize(
               onChange: (sz) => _composerH.value = sz.height,
-              child: _composer(),
+              // Builder：只有输入栏依赖键盘高度，键盘动画不重建整页
+              child: Builder(builder: _composer),
             ),
           ),
         ],
@@ -438,7 +439,7 @@ class _ChatPageState extends State<ChatPage> {
     );
   }
 
-  Widget _composer() {
+  Widget _composer(BuildContext context) {
     final kb = MediaQuery.viewInsetsOf(context).bottom;
     final safe = MediaQuery.paddingOf(context).bottom;
     return Padding(
@@ -631,7 +632,7 @@ class _ChatPageState extends State<ChatPage> {
   );
 }
 
-class _MessageList extends StatelessWidget {
+class _MessageList extends StatefulWidget {
   const _MessageList({
     required this.state,
     required this.controller,
@@ -648,53 +649,87 @@ class _MessageList extends StatelessWidget {
   final void Function(Message) onRetry;
 
   @override
-  Widget build(BuildContext context) {
-    return ListenableBuilder(
-      listenable: state,
-      builder: (context, _) {
-        final msgs = state.messages;
-        final n = msgs.length;
-        return ListView.builder(
-          controller: controller,
-          reverse: true,
-          padding: padding,
-          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-          physics: const BouncingScrollPhysics(
-            parent: AlwaysScrollableScrollPhysics(),
-          ),
-          itemCount: n + 1,
-          // 用 id 做 key：新消息插到底部时已有气泡的 State（思考块展开等）不丢
-          findChildIndexCallback: (key) {
-            if (key is ValueKey<String>) {
-              final i = msgs.indexWhere((m) => m.id == key.value);
-              return i == -1 ? null : n - i;
-            }
-            return null;
-          },
-          itemBuilder: (context, i) {
-            if (i == 0) return TypingRow(state: state);
-            final idx = n - i;
-            final m = msgs[idx];
-            final prev = idx > 0 ? msgs[idx - 1] : null;
-            final showTime =
-                prev == null || m.createdAt - prev.createdAt > 5 * 60 * 1000;
-            final showAvatar =
-                showTime || prev.senderId != m.senderId || prev.isSystem;
-            // 无逐项 RepaintBoundary：气泡随列表整体光栅（UI 底层重构口径）；
-            // key 直接挂 MessageItem，findChildIndexCallback 语义不变。
-            return MessageItem(
-              key: ValueKey<String>(m.id),
-              state: state,
-              message: m,
-              showAvatar: showAvatar,
-              showTime: showTime,
-              onReply: onReply,
-              onMenu: onMenu,
-              onRetry: onRetry,
-            );
-          },
+  State<_MessageList> createState() => _MessageListState();
+}
+
+/// 子项委托只在消息列表结构变化（ConvState 通知）时换新。
+/// 键盘弹出 / 输入栏变高只改 [padding]：同一个委托实例 → 框架不重建任何气泡，
+/// 只做一次 sliver 重排（原先每个键盘动画帧都把可见气泡全部重建一遍）。
+class _MessageListState extends State<_MessageList> {
+  SliverChildBuilderDelegate? _delegate;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.state.addListener(_onChanged);
+  }
+
+  @override
+  void didUpdateWidget(_MessageList old) {
+    super.didUpdateWidget(old);
+    if (old.state != widget.state) {
+      old.state.removeListener(_onChanged);
+      widget.state.addListener(_onChanged);
+      _delegate = null;
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.state.removeListener(_onChanged);
+    super.dispose();
+  }
+
+  void _onChanged() => setState(() => _delegate = null);
+
+  SliverChildBuilderDelegate _build() {
+    final state = widget.state;
+    final msgs = state.messages;
+    final n = msgs.length;
+    return SliverChildBuilderDelegate(
+      (context, i) {
+        if (i == 0) return TypingRow(state: state);
+        final idx = n - i;
+        final m = msgs[idx];
+        final prev = idx > 0 ? msgs[idx - 1] : null;
+        final showTime =
+            prev == null || m.createdAt - prev.createdAt > 5 * 60 * 1000;
+        final showAvatar =
+            showTime || prev.senderId != m.senderId || prev.isSystem;
+        return MessageItem(
+          key: ValueKey<String>(m.id),
+          state: state,
+          message: m,
+          showAvatar: showAvatar,
+          showTime: showTime,
+          onReply: widget.onReply,
+          onMenu: widget.onMenu,
+          onRetry: widget.onRetry,
         );
       },
+      childCount: n + 1,
+      // 用 id 做 key：新消息插到底部时已有气泡的 State（思考块展开等）不丢
+      findChildIndexCallback: (key) {
+        if (key is ValueKey<String>) {
+          final i = msgs.indexWhere((m) => m.id == key.value);
+          return i == -1 ? null : n - i;
+        }
+        return null;
+      },
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListView.custom(
+      controller: widget.controller,
+      reverse: true,
+      padding: widget.padding,
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+      physics: const BouncingScrollPhysics(
+        parent: AlwaysScrollableScrollPhysics(),
+      ),
+      childrenDelegate: _delegate ??= _build(),
     );
   }
 }

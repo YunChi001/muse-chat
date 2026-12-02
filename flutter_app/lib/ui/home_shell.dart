@@ -33,40 +33,48 @@ class _HomeShellState extends State<HomeShell> {
     }
   }
 
+  // 三个标签页只建一次：HomeShell 重建（切标签、键盘、宽窄屏）时不连带重建整页列表。
+  late final List<Widget> _pages = [
+    ChatListView(onOpen: _open),
+    ContactsView(onOpen: _open),
+    const MeView(),
+  ];
+
   @override
   Widget build(BuildContext context) {
     final wide = _wide(context);
-    final kbOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
-    final pages = [
-      ChatListView(onOpen: _open),
-      ContactsView(onOpen: _open),
-      const MeView(),
-    ];
     final left = GlassPage(
       child: Stack(
         children: [
           Positioned.fill(
-            child: IndexedStack(index: _tab, children: pages),
+            child: IndexedStack(index: _tab, children: _pages),
           ),
           Positioned(
             left: 0,
             right: 0,
             bottom: 0,
-            child: IgnorePointer(
-              ignoring: kbOpen,
-              child: AnimatedSlide(
-                offset: kbOpen ? const Offset(0, 1.4) : Offset.zero,
-                duration: const Duration(milliseconds: 200),
-                curve: Curves.easeOutCubic,
-                child: AnimatedOpacity(
-                  opacity: kbOpen ? 0 : 1,
-                  duration: const Duration(milliseconds: 160),
-                  child: _TabBar(
-                    index: _tab,
-                    onTap: (i) => setState(() => _tab = i),
+            // 只有这一小块依赖键盘高度（原先整个 HomeShell 都依赖：聊天页里
+            // 键盘动画的每一帧，压在下面的首页三个标签都要整页重建一次）
+            child: Builder(
+              builder: (context) {
+                final kbOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
+                return IgnorePointer(
+                  ignoring: kbOpen,
+                  child: AnimatedSlide(
+                    offset: kbOpen ? const Offset(0, 1.4) : Offset.zero,
+                    duration: const Duration(milliseconds: 200),
+                    curve: Curves.easeOutCubic,
+                    child: AnimatedOpacity(
+                      opacity: kbOpen ? 0 : 1,
+                      duration: const Duration(milliseconds: 160),
+                      child: _TabBar(
+                        index: _tab,
+                        onTap: (i) => setState(() => _tab = i),
+                      ),
+                    ),
                   ),
-                ),
-              ),
+                );
+              },
             ),
           ),
         ],
