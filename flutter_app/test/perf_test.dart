@@ -5,7 +5,6 @@
 // - 帧统计纯函数。
 import 'dart:io';
 
-import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:musechat/core/perf.dart';
@@ -38,7 +37,8 @@ void main() {
     final end = src.indexOf('/* ───────────────────────── 阴影');
     expect(start, greaterThan(0));
     expect(end, greaterThan(start));
-    final rim = src.substring(start, end);
+    // 去掉注释再查（注释里会提到 MaskFilter）
+    final rim = src.substring(start, end).split('\n').where((l) => !l.trimLeft().startsWith('//')).join('\n');
     expect(rim.contains('MaskFilter('), isFalse);
     expect(rim.contains('MaskFilter.blur'), isFalse);
   });

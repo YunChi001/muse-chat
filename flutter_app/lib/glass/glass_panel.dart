@@ -388,12 +388,18 @@ class _RenderRimHost extends RenderProxyBox {
   static bool _hooked = false;
 
   static void _endOfFrame(Duration _) {
+    var any = false;
     for (final h in _live) {
       if (!h.attached || !h.hasSize || h._paintedRect == null) continue;
       try {
-        if (glassScreenRect(h) != h._paintedRect) h.markNeedsPaint();
+        if (glassScreenRect(h) != h._paintedRect) {
+          h.markNeedsPaint();
+          any = true;
+        }
       } catch (_) {}
     }
+    // 持久回调阶段里 markNeedsPaint 不会自己排帧（框架以为本帧会处理），手动排下一帧。
+    if (any) SchedulerBinding.instance.scheduleFrame();
   }
 
   @override
