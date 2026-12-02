@@ -14,6 +14,7 @@ import 'package:flutter/foundation.dart';
 
 import '../core/prompt.dart';
 import 'db.dart';
+import 'extras.dart';
 import 'models.dart';
 
 String newId([String prefix = '']) {
@@ -71,6 +72,9 @@ class ConvState extends ChangeNotifier {
 class ChatStore extends ChangeNotifier {
   ChatStore(this.db);
   final AppDb db;
+
+  /// 收藏 / 定时发送 / 提醒 / 日记 / 朋友圈 / 自定义表情（KV JSON 列表）。
+  late final Extras extras = Extras(db);
 
   final Map<String, Character> characters = {};
   final List<Conversation> conversations = [];
