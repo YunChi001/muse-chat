@@ -18,6 +18,8 @@ import 'message_item.dart';
 import 'profile_pages.dart';
 import 'saved_page.dart';
 import '../data/extras.dart';
+import '../core/actions.dart' show parseWhen;
+import '../core/jobs.dart';
 
 class ChatPage extends StatefulWidget {
   const ChatPage({super.key, required this.convId, this.embedded = false});
@@ -254,6 +256,7 @@ class _ChatPageState extends State<ChatPage> {
             );
             if (mounted) toast(context, '已复制邀请提示词');
           }),
+        SheetAction('定时消息', Icons.schedule_send_outlined, _scheduledList),
         SheetAction(c.pinned ? '取消置顶' : '置顶聊天', Icons.push_pin_outlined, () {
           c.pinned = !c.pinned;
           _svc.store.upsertConversation(c);
@@ -281,6 +284,70 @@ class _ChatPageState extends State<ChatPage> {
             await _svc.store.removeMessage(m);
           }
         }, danger: true),
+      ],
+    );
+  }
+
+  /// 定时发送：选时间 → 存起来，到点以「我」发出（见 core/jobs.dart）。
+  Future<void> _scheduleSend() async {
+    final text = _text.text.trim();
+    if (text.isEmpty) return;
+    HapticFeedback.mediumImpact();
+    final now = DateTime.now();
+    DateTime at(int h, int m, {int addDays = 0}) {
+      var d = DateTime(now.year, now.month, now.day + addDays, h, m);
+      if (!d.isAfter(now)) d = d.add(const Duration(days: 1));
+      return d;
+    }
+
+    DateTime? picked;
+    await showActionSheet(
+      context,
+      title: '定时发送',
+      actions: [
+        SheetAction('10 分钟后', Icons.timer_outlined, () => picked = now.add(const Duration(minutes: 10))),
+        SheetAction('1 小时后', Icons.schedule_rounded, () => picked = now.add(const Duration(hours: 1))),
+        SheetAction('今晚 22:00', Icons.nights_stay_outlined, () => picked = at(22, 0)),
+        SheetAction('明早 8:00', Icons.wb_sunny_outlined, () => picked = at(8, 0, addDays: 1)),
+        SheetAction('自定义时间…', Icons.edit_calendar_outlined, () => picked = DateTime(0)),
+      ],
+    );
+    if (!mounted || picked == null) return;
+    if (picked!.year == 0) {
+      final t = await promptText(context, '什么时候发？', hint: '如 明天 9:30、12-25 20:00、2027-01-01 00:00');
+      if (t == null || !mounted) return;
+      picked = parseWhen(t);
+      if (picked == null || !picked!.isAfter(DateTime.now())) {
+        toast(context, '没看懂这个时间，或者已经过去了');
+        return;
+      }
+    }
+    await scheduleMessage(_svc.store, convId: widget.convId, content: text, at: picked!);
+    _text.clear();
+    if (mounted) toast(context, '将在 ${_fmtWhen(picked!)} 发送');
+  }
+
+  String _fmtWhen(DateTime d) =>
+      '${d.month}月${d.day}日 ${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
+
+  Future<void> _scheduledList() async {
+    final x = _svc.store.extras.scheduled;
+    await x.load();
+    if (!mounted) return;
+    final mine = x.items.where((s) => s.convId == widget.convId).toList();
+    if (mine.isEmpty) {
+      toast(context, '没有待发送的定时消息（长按发送钮可定时）');
+      return;
+    }
+    await showActionSheet(
+      context,
+      title: '待发送（点一条取消）',
+      actions: [
+        for (final s in mine)
+          SheetAction('${_fmtWhen(DateTime.fromMillisecondsSinceEpoch(s.at))}  ${s.content}', Icons.cancel_schedule_send_outlined, () async {
+            await cancelScheduled(_svc.store, s);
+            if (mounted) toast(context, '已取消');
+          }),
       ],
     );
   }
@@ -531,6 +598,8 @@ class _ChatPageState extends State<ChatPage> {
                       )
                     : Pressable(
                         onTap: _send,
+                        // 长按发送：定时发送
+                        onLongPress: _scheduleSend,
                         child: GlassPanel(
                           shape: const GlassShape.circle(),
                           width: 46,
