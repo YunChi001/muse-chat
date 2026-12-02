@@ -1,37 +1,26 @@
 /// 角色资料 / 编辑、我的资料（头像、签名、状态）、邀请 AI、一起听歌。
 library;
 
-import 'dart:io';
 
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:path_provider/path_provider.dart';
 
 import '../core/relay.dart';
 import '../data/chat_store.dart';
 import '../data/models.dart';
 import '../glass/glass.dart';
 import '../services.dart';
+import 'avatar_crop.dart';
 import 'chat_page.dart';
 import 'common.dart';
 
-Future<String?> pickAvatar() async {
-  final x = await ImagePicker().pickImage(
-    source: ImageSource.gallery,
-    maxWidth: 512,
-    maxHeight: 512,
-    imageQuality: 90,
-  );
-  if (x == null) return null;
-  final dir = Directory(
-    '${(await getApplicationDocumentsDirectory()).path}/avatars',
-  );
-  await dir.create(recursive: true);
-  final dst = '${dir.path}/${newId('av')}.jpg';
-  await File(x.path).copy(dst);
-  return dst;
+/// 选图 → 裁剪页（双指缩放、圆形取景）→ 512px PNG 头像路径。取消返回 null。
+Future<String?> pickAvatar(BuildContext context) async {
+  final x = await ImagePicker().pickImage(source: ImageSource.gallery, maxWidth: 2048, maxHeight: 2048, imageQuality: 95);
+  if (x == null || !context.mounted) return null;
+  return Navigator.of(context).push<String>(glassRoute(AvatarCropPage(path: x.path)));
 }
 
 /// 页面内容：顶栏下方的可滚动列表。
@@ -311,7 +300,7 @@ class _CharacterEditPageState extends State<CharacterEditPage> {
         Center(
           child: Pressable(
             onTap: () async {
-              final p = await pickAvatar();
+              final p = await pickAvatar(context);
               if (p != null) setState(() => _avatar = p);
             },
             child: Avatar(
@@ -409,7 +398,7 @@ class _MyProfilePageState extends State<MyProfilePage> {
           Center(
             child: Pressable(
               onTap: () async {
-                final p = await pickAvatar();
+                final p = await pickAvatar(context);
                 if (p != null) s.userAvatar = p;
               },
               child: Avatar(avatar: s.userAvatar, name: s.userName, size: 96),

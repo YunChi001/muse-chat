@@ -1,6 +1,7 @@
 // feature_pages_test.dart 用的页面清单（每移植一个功能页就加一行）。
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:musechat/ui/avatar_crop.dart';
 import 'package:musechat/ui/moments_page.dart';
 import 'package:musechat/ui/saved_page.dart';
 
@@ -19,5 +20,6 @@ final featurePages = <FeaturePage>[
     await t.pumpAndSettle();
     expect(find.text('喝水'), findsOneWidget);
   }),
+  FeaturePage('avatar_crop', () => const AvatarCropPage(path: 'assets/icon.png'), ['裁剪头像']),
   FeaturePage('saved', () => const SavedPage(), ['那我陪你听会儿歌']),
 ];
