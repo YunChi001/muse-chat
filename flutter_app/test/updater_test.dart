@@ -126,7 +126,7 @@ void main() {
   });
 
   group('fetchInfo 源顺序', () {
-    test('自家服务器优先', () async {
+    test('两源并查取较新：服务器落后于 CI 时用 GitHub', () async {
       final client = MockClient((req) async {
         if (req.url.toString() == kServerVersionJsonUrl) {
           return http.Response('{"versionCode":20010,"versionName":"2.0.0"}', 200);
@@ -134,7 +134,23 @@ void main() {
         return http.Response('{"versionCode":29999,"versionName":"9.9.9"}', 200);
       });
       final info = await Updater.fetchInfo(client: client);
-      expect(info.versionCode, 20010);
+      expect(info.versionCode, 29999);
+    });
+
+    test('同版本时优先自家服务器；但只有 GitHub 带本机可用差分时用 GitHub', () async {
+      final client = MockClient((req) async {
+        if (req.url.toString() == kServerVersionJsonUrl) {
+          return http.Response('{"versionCode":20030,"apk":"MuseChat-20030.apk"}', 200);
+        }
+        return http.Response(
+            '{"versionCode":20030,"apk":"https://github.com/x/a.apk","patches":[{"fromVersionCode":20028,"url":"https://github.com/x/p","size":9}]}',
+            200);
+      });
+      final a = await Updater.fetchInfo(client: client, currentBuild: 20020);
+      expect(a.apk, '${kServerBaseUrl}MuseChat-20030.apk');
+      final b = await Updater.fetchInfo(client: client, currentBuild: 20028);
+      expect(b.apk, 'https://github.com/x/a.apk');
+      expect(b.patch!.fromVersionCode, 20028);
     });
 
     test('服务器挂了回退 GitHub', () async {
@@ -147,6 +163,20 @@ void main() {
       });
       final info = await Updater.fetchInfo(client: client);
       expect(info.versionCode, 20011);
+    });
+  });
+
+  group('多基线差分 patches', () {
+    test('按本机 build 选差分，没有匹配走全量', () {
+      final i = UpdateInfo.tryParse('{"versionCode":20030,'
+          '"patch":{"fromVersionCode":20029,"url":"https://github.com/p29","size":1},'
+          '"patches":[{"fromVersionCode":20029,"url":"https://github.com/p29","size":1},'
+          '{"fromVersionCode":20027,"url":"https://github.com/p27","size":2},{"bad":1}]}')!;
+      expect(i.patches.length, 2);
+      expect(i.allPatches.length, 2);
+      expect(i.forBuild(20027).patch!.url, 'https://github.com/p27');
+      expect(i.forBuild(20029).patch!.fromVersionCode, 20029);
+      expect(i.forBuild(20020).patch, isNull);
     });
   });
 }

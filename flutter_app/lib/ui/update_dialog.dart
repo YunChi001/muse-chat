@@ -21,9 +21,9 @@ void scheduleAutoUpdateCheck(GlobalKey<NavigatorState> nav, Settings settings, {
       if (_checking || !autoCheckDue(settings.updateLastCheck, DateTime.now())) return;
       _checking = true;
       try {
-        final info = await Updater.fetchInfo();
-        settings.updateLastCheck = DateTime.now().millisecondsSinceEpoch;
         final cur = await AppVersion.load();
+        final info = await Updater.fetchInfo(currentBuild: int.tryParse(cur.build) ?? 0);
+        settings.updateLastCheck = DateTime.now().millisecondsSinceEpoch;
         if (!isNewer(info, cur.build) || info.versionCode == settings.updateIgnoredCode) return;
         final ctx = nav.currentState?.overlay?.context;
         if (ctx == null || !ctx.mounted) return;
@@ -46,9 +46,9 @@ Future<void> checkForUpdateManually(BuildContext context, Settings settings) asy
   _checking = true;
   toast(context, '正在检查更新…');
   try {
-    final info = await Updater.fetchInfo();
-    settings.updateLastCheck = DateTime.now().millisecondsSinceEpoch;
     final cur = await AppVersion.load();
+    final info = await Updater.fetchInfo(currentBuild: int.tryParse(cur.build) ?? 0);
+    settings.updateLastCheck = DateTime.now().millisecondsSinceEpoch;
     if (!context.mounted) return;
     if (!isNewer(info, cur.build)) {
       toast(context, '已是最新（${cur.label}）');

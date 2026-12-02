@@ -7,6 +7,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
+import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
@@ -88,7 +89,8 @@ class UpdateInfo {
       this.apk = kApkUrl,
       this.size = 0,
       this.apkSha256 = '',
-      this.patch});
+      this.patch,
+      this.patches = const []});
   final int versionCode;
   final String versionName;
   final String commit;
@@ -101,8 +103,38 @@ class UpdateInfo {
   /// 全量 APK 的 SHA-256（十六进制小写）；旧 version.json 没有时为空 → 不校验。
   final String apkSha256;
 
-  /// bsdiff 增量信息；没有时为 null → 走全量。
+  /// bsdiff 增量信息；没有时为 null → 走全量。经 [forBuild] 特化后＝适用于本机的那一个。
   final UpdatePatch? patch;
+
+  /// 多基线增量（CI 发布：从最近几个已发布 build 各出一个差分）。旧格式没有 → 空。
+  final List<UpdatePatch> patches;
+
+  /// 所有已知差分（patches ∪ patch，去重）。
+  List<UpdatePatch> get allPatches => [
+        ...patches,
+        if (patch != null && !patches.any((p) => p.fromVersionCode == patch!.fromVersionCode)) patch!,
+      ];
+
+  /// 从 [currentBuild] 升级时能用的差分；没有返回 null。
+  UpdatePatch? patchFor(int currentBuild) {
+    for (final p in allPatches) {
+      if (patchApplies(p, currentBuild)) return p;
+    }
+    return null;
+  }
+
+  /// 把 [patch] 换成适用于 [currentBuild] 的那一个（没有则为 null → 全量）。
+  UpdateInfo forBuild(int currentBuild) => UpdateInfo(
+        versionCode: versionCode,
+        versionName: versionName,
+        commit: commit,
+        notes: notes,
+        apk: apk,
+        size: size,
+        apkSha256: apkSha256,
+        patch: patchFor(currentBuild),
+        patches: patches,
+      );
 
   /// 解析 version.json；格式不对返回 null（不抛异常）。新字段缺失时行为与旧版一致。
   static UpdateInfo? tryParse(String body) {
@@ -121,6 +153,11 @@ class UpdateInfo {
         size: _int(j['apkSize']) ?? _int(j['size']) ?? 0,
         apkSha256: (j['apkSha256'] ?? '').toString().trim().toLowerCase(),
         patch: UpdatePatch.tryParse(j['patch']),
+        patches: [
+          if (j['patches'] is List)
+            for (final x in j['patches'] as List)
+              if (UpdatePatch.tryParse(x) case final p?) p,
+        ],
       );
     } catch (_) {
       return null;
@@ -136,6 +173,18 @@ class UpdateInfo {
 
   /// 「2.0.0（build 20042 · a1b2c3d）」
   String get label => '${versionName.isEmpty ? '?' : versionName}（build $versionCode${commit.isEmpty ? '' : ' · $commit'}）';
+}
+
+/// 两个源的 version.json 取哪份：versionCode 大者；相等时带本机可用差分者；再相等取 [server]。
+UpdateInfo? pickBestInfo(UpdateInfo? server, UpdateInfo? github, int currentBuild) {
+  if (server == null) return github;
+  if (github == null) return server;
+  if (github.versionCode != server.versionCode) {
+    return github.versionCode > server.versionCode ? github : server;
+  }
+  final sp = server.patchFor(currentBuild) != null, gp = github.patchFor(currentBuild) != null;
+  if (gp && !sp) return github;
+  return server;
 }
 
 /// 远端是否比本机新。buildNumber 解析不了时按 0 处理（总是提示）。
@@ -205,30 +254,45 @@ class Updater {
 
   static const _ch = MethodChannel('musechat/updater');
 
-  /// 拉取 version.json：自家服务器优先，其次 GitHub 直连，再其次 GitHub 镜像。
-  /// 第一个源 4s 超时，其余各 7s。全部失败抛 [UpdateException]。
-  static Future<UpdateInfo> fetchInfo({http.Client? client}) async {
+  /// 拉取 version.json：自家服务器与 GitHub（直连→镜像）**并行**查，取 versionCode 较大的那份；
+  /// 一样大时优先带本机可用差分的那份，再优先自家服务器（国内快）。
+  /// （旧逻辑是「服务器有就用服务器」：服务器只靠手动脚本发布，落后于 CI 时客户端会误判「已是最新」。）
+  /// 给了 [currentBuild] 时返回的 info 已按本机 build 选好差分（[UpdateInfo.forBuild]）。
+  /// 全部失败抛 [UpdateException]。
+  static Future<UpdateInfo> fetchInfo({http.Client? client, int currentBuild = 0}) async {
     final c = client ?? http.Client();
     Object? last;
-    try {
-      var first = true;
-      for (final u in [kServerVersionJsonUrl, ...candidateUrls(kVersionJsonUrl)]) {
-        try {
-          final r = await c.get(Uri.parse(u), headers: const {'Accept': 'application/json, */*', 'Cache-Control': 'no-cache'})
-              .timeout(Duration(seconds: first ? 4 : 7));
-          first = false;
-          if (r.statusCode != 200) {
-            last = 'HTTP ${r.statusCode}';
-            continue;
-          }
-          final info = UpdateInfo.tryParse(utf8.decode(r.bodyBytes, allowMalformed: true));
-          if (info != null) return info;
-          last = '版本信息格式不对';
-        } catch (e) {
-          first = false;
-          last = e;
+    Future<UpdateInfo?> one(String u, Duration timeout) async {
+      try {
+        final r = await c.get(Uri.parse(u), headers: const {'Accept': 'application/json, */*', 'Cache-Control': 'no-cache'})
+            .timeout(timeout);
+        if (r.statusCode != 200) {
+          last = 'HTTP ${r.statusCode}';
+          return null;
         }
+        final info = UpdateInfo.tryParse(utf8.decode(r.bodyBytes, allowMalformed: true));
+        if (info == null) last = '版本信息格式不对';
+        return info;
+      } catch (e) {
+        last = e;
+        return null;
       }
+    }
+
+    Future<UpdateInfo?> github() async {
+      var first = true;
+      for (final u in candidateUrls(kVersionJsonUrl)) {
+        final i = await one(u, Duration(seconds: first ? 6 : 7));
+        first = false;
+        if (i != null) return i;
+      }
+      return null;
+    }
+
+    try {
+      final results = await Future.wait([one(kServerVersionJsonUrl, const Duration(seconds: 5)), github()]);
+      final best = pickBestInfo(results[0], results[1], currentBuild);
+      if (best != null) return currentBuild > 0 ? best.forBuild(currentBuild) : best;
     } finally {
       if (client == null) c.close();
     }
@@ -243,7 +307,8 @@ class Updater {
     return s.length > 60 ? '${s.substring(0, 60)}…' : s;
   }
 
-  static Future<String> _sha256OfFile(File f) async => (await sha256.bind(f.openRead()).first).toString();
+  /// 文件 SHA-256：放 Isolate 里算（47MB 在 UI 线程上算要好几百毫秒，会卡动画）。
+  static Future<String> _sha256OfFile(File f) => _hashInIsolate(f.path);
 
   /// 把 [urls] 依次尝试下载到 [out]，带进度（received, total；total ≤ 0 表示未知）。
   /// 每个源下完都验大小：与 [expectedSize] 不符或小于 [minSize] 视为不完整，换下一个源。
@@ -405,18 +470,11 @@ class Updater {
     }
     if (isCancelled()) throw DownloadCancelled();
 
-    final oldBytes = await oldFile.readAsBytes();
-    final patchBytes = await patchFile.readAsBytes();
-    // 合成放 Isolate 里跑，别卡 UI 线程
-    final newBytes = await Isolate.run(() => bspatch(oldBytes, patchBytes));
-    if (info.size > 0 && newBytes.length != info.size) {
-      throw UpdateException('合成的安装包大小不对（${formatBytes(newBytes.length)}）');
-    }
-    if (info.apkSha256.isNotEmpty && sha256.convert(newBytes).toString() != info.apkSha256) {
-      throw UpdateException('合成的安装包校验失败（SHA-256 不一致）');
-    }
+    // 读旧包 → bspatch → 验大小 / SHA-256 → 写新包，整段在后台 Isolate 里做：
+    // 只传路径进去，47MB 的字节不经过 UI 线程、也不跨 Isolate 拷贝。
     final out = File('${dir.path}/MuseChat-${info.versionCode}.apk');
-    await out.writeAsBytes(newBytes, flush: true);
+    final err = await _applyInIsolate(oldPath, patchFile.path, out.path, info.size, info.apkSha256);
+    if (err != null) throw UpdateException(err);
     try {
       await patchFile.delete();
     } catch (_) {}
@@ -471,5 +529,75 @@ class Updater {
     } catch (_) {
       return false;
     }
+  }
+}
+
+
+/// 顶层函数包一层：闭包只捕获这几个基本类型参数，发往 Isolate 时不会连带
+/// 捕获调用方的回调 / State。
+Future<String?> _applyInIsolate(String oldPath, String patchPath, String outPath, int size, String sha) =>
+    Isolate.run(() => applyPatchFiles(
+          oldPath: oldPath,
+          patchPath: patchPath,
+          outPath: outPath,
+          expectedSize: size,
+          expectedSha256: sha,
+        ));
+
+Future<String> _hashInIsolate(String path) => Isolate.run(() => sha256OfFileSync(path));
+
+/// 同步算文件 SHA-256（给 Isolate 用）。
+String sha256OfFileSync(String path) {
+  final raf = File(path).openSync();
+  try {
+    final out = _DigestSink();
+    final input = sha256.startChunkedConversion(out);
+    final buf = Uint8List(1 << 20);
+    while (true) {
+      final n = raf.readIntoSync(buf);
+      if (n <= 0) break;
+      input.add(Uint8List.sublistView(buf, 0, n));
+    }
+    input.close();
+    return out.value.toString();
+  } finally {
+    raf.closeSync();
+  }
+}
+
+class _DigestSink implements Sink<Digest> {
+  late Digest value;
+  @override
+  void add(Digest data) => value = data;
+  @override
+  void close() {}
+}
+
+/// 在当前 Isolate 同步合成新包：旧包 + bsdiff 差分 → [outPath]，验大小与 SHA-256。
+/// 成功返回 null，失败返回给用户看的原因（并删掉半成品）。供 Isolate.run 调用。
+String? applyPatchFiles({
+  required String oldPath,
+  required String patchPath,
+  required String outPath,
+  int expectedSize = 0,
+  String expectedSha256 = '',
+}) {
+  try {
+    final newBytes = bspatch(File(oldPath).readAsBytesSync(), File(patchPath).readAsBytesSync());
+    if (expectedSize > 0 && newBytes.length != expectedSize) {
+      return '合成的安装包大小不对（${formatBytes(newBytes.length)}）';
+    }
+    if (expectedSha256.isNotEmpty && sha256.convert(newBytes).toString() != expectedSha256) {
+      return '合成的安装包校验失败（SHA-256 不一致）';
+    }
+    File(outPath).writeAsBytesSync(newBytes, flush: true);
+    return null;
+  } on BspatchException catch (e) {
+    return '增量合成失败：${e.message}';
+  } catch (e) {
+    try {
+      File(outPath).deleteSync();
+    } catch (_) {}
+    return '增量合成失败：$e';
   }
 }
